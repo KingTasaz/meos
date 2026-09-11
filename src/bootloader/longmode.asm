@@ -31,7 +31,7 @@ Enter_long_mode:
     wrmsr
     mov ebx, cr0        ; activate long mode by
     or ebx, 0x80000001  ; enabling paging and protection simultaneously
-    mov cr0, ebx
+    mov cr0, ebx    
     
     lgdt [rel GDTR]
     jmp CODE_SEL:LONGMODE   ; mode switch jump
@@ -54,4 +54,5 @@ HIGH_KERNEL:
     mov rax, cr3        ; flush TLB
     mov cr3, rax
 
-    jmp Kernel_entrypoint
+    mov rax, KERNEL_ENTRY
+    jmp rax

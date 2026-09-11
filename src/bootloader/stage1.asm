@@ -20,7 +20,7 @@ stage1_entrypoint:
     ; Load Stage 2
     mov [disk], dl
     mov ax, (stage2_start-stage1_start)/512 ; ax: start sector
-    mov cx, (kernel_end-stage2_start)/512   ; cx: number of sectors to read
+    mov cx, (stage2_end-stage2_start)/512   ; cx: number of sectors to read
     mov bx, stage2_start                    ; bx: offset of buffer
     xor dx, dx                              ; dx: segment of buffer
     call Real_mode_disk_read

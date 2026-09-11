@@ -69,6 +69,7 @@ Real_mode_check_A20:
     push es
     push di
     push si
+    push dx
     cli ;    clear interrupts
 
     xor ax, ax
@@ -99,6 +100,7 @@ Real_mode_check_A20:
     pop dx
     mov byte [es:di], dl
 
+    pop dx
     pop si
     pop di
     pop es
