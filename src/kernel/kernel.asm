@@ -22,9 +22,15 @@ text_w dw 80
 text_h dw 25
 text_col db 0x0F    ; white
 
+col_white db 0x0F
+col_error db 0x04
+
 ; -- strings --
 str_hello_len dw 5
 str_hello db 'Hello'
+
+str_intrp db 'An unrecoverable error occured!'
+str_intrp_len dw $-str_intrp ;31
 
 ; MARK: Entrypoint
 ; currently around 0xffffffff800082a3
@@ -39,26 +45,28 @@ Kernel_entrypoint:
 
     ;jmp HALT
 
-    ; trigger divide by 0
-    ;xor rdx, rdx
-    ;mov rax, 123
-    ;div rdx
-
     call clear_screen
 
     lea rbx, [rel str_hello]
     movzx ecx, word [str_hello_len]
     call print
 
+    jmp Forcefail_invop
+
     .halt: hlt
     jmp .halt
 
 
+; MARK: VGA Output
 putc:
 ; PUTC
 ; print a single character to the screen
 ; al = character
     push rax
+
+    cmp al, `\n`
+    jz .newline
+
     mov ah, byte [text_col]
 
     push rbx
@@ -136,6 +144,10 @@ clear_screen:
 
     pop rax
     pop rdi
+
+    mov word [cursor_x], 0
+    mov word [cursor_y], 0
+
     ret
 
 

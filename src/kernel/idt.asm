@@ -10,6 +10,7 @@ idt_descriptor:
     dw 0
     dq 0
 
+; MARK: Entries
 set_idt_entry:
     ; RDI = vector
     ; RSI = handler
@@ -41,9 +42,13 @@ init_idt:
     mov rsi, divide_by_zero
     call set_idt_entry
 
+    mov rdi, 6
+    mov rsi, invalid_opcode
+    call set_idt_entry
+
     ; create descriptor
     mov word [idt_descriptor], idt_end - idt - 1
-    mov rax, rbx
+    lea rax, [rel idt]
     mov qword [idt_descriptor + 2], rax
     cli
     lidt [idt_descriptor]
@@ -51,15 +56,49 @@ init_idt:
     ret
     
 
+; MARK: Callbacks
 ; ----- Handlers -----
+intrp_prep:
+    call clear_screen
+    mov bl, byte [col_error]
+    mov byte [text_col], bl
+    lea rbx, [rel str_intrp]
+    movzx ecx, word [str_intrp_len]
+    call print
+    call newline
+    call newline
+    ret
 
+
+errstr_divzero db `#DE (0)\nAttempted to divide by zero >:(`
+errstr_divzero_len dw $-errstr_divzero
 divide_by_zero:
     cli
+    
+    call intrp_prep
 
-    mov rdi, VRAM
-    mov rax, 0x1F3A1F4F1F52
-    mov [rdi], rax
+    lea rbx, [rel errstr_divzero]
+    movzx ecx, word [errstr_divzero_len]
+    call print
 
-.halt:
-    hlt
-    jmp .halt
+    jmp HALT
+Forcefail_div_zero:
+    xor rdx, rdx
+    mov rax, 123
+    div rdx
+    jmp HALT
+
+
+
+errstr_invop db `#UD (6)\nInvalid Opcode`
+errstr_invop_len dw $-errstr_invop
+invalid_opcode:
+    cli
+    call intrp_prep
+    lea rbx, [rel errstr_invop]
+    movzx ecx, word [errstr_invop_len]
+    call print
+    jmp HALT
+Forcefail_invop:
+    ud2
+    jmp HALT
