@@ -19,8 +19,12 @@ VRAM equ KERNEL_VIRT_BASE + 0xB8000
 cursor_x dw 0
 cursor_y dw 0
 text_w dw 80
-test_h dw 25
+text_h dw 25
 text_col db 0x0F    ; white
+
+; -- strings --
+str_hello_len dw 5
+str_hello db 'Hello'
 
 ; MARK: Entrypoint
 ; currently around 0xffffffff800082a3
@@ -40,8 +44,11 @@ Kernel_entrypoint:
     ;mov rax, 123
     ;div rdx
 
-    mov al, "N"
-    call putc
+    call clear_screen
+
+    lea rbx, [rel str_hello]
+    movzx ecx, word [str_hello_len]
+    call print
 
     .halt: hlt
     jmp .halt
@@ -51,6 +58,7 @@ putc:
 ; PUTC
 ; print a single character to the screen
 ; al = character
+    push rax
     mov ah, byte [text_col]
 
     push rbx
@@ -78,11 +86,56 @@ putc:
     
     pop rbx
     je .newline
+    pop rax
     ret
 
     .newline:
     mov word [cursor_x], 0
     inc word [cursor_y]
+    pop rax
+    ret
+
+
+newline:
+; moves the cursor to the next line (\r\n)
+    mov word [cursor_x], 0
+    inc word [cursor_y]
+    ret
+
+print:
+; prints a full string of text
+; rbx - string pointer
+; ecx - length
+    push rax
+    .loop:
+        mov al, [rbx]
+        call putc
+        inc rbx
+        loop .loop
+    pop rax
+    ret
+
+
+
+clear_screen:
+; attempts to clear the full screen (based on text width and height)
+; modifies: ecx
+
+    push rdi
+    push rax
+
+    mov rdi, VRAM
+    xor rax, rax
+    xor ecx, ecx
+    movzx rax, word [text_w]
+    movzx ecx, word [text_h]
+    mul ecx
+    mov ecx, eax
+    xor rax, rax    ; ax 0x0000 = 00:0:0 = space + black + n/a
+    rep stosw
+
+    pop rax
+    pop rdi
     ret
 
 
