@@ -2,7 +2,7 @@ BITS 64
 
 align 16
 idt:
-    times 16*16 db 0
+    times 16*64 db 0
 idt_end:
 
 
@@ -38,20 +38,58 @@ set_idt_entry:
 
 ; ----- IDT Setup -----
 init_idt:
+    ; -- Fatal --
     mov rdi, 0
     mov rsi, divide_by_zero
+    call set_idt_entry
+
+    mov rdi, 1
+    mov rsi, generic_error
+    call set_idt_entry
+    mov rdi, 2
     call set_idt_entry
 
     mov rdi, 3
     mov rsi, breakpoint
     call set_idt_entry
 
+    mov rdi, 4
+    mov rsi, generic_error
+    call set_idt_entry
+    mov rdi, 5
+    call set_idt_entry
+
     mov rdi, 6
     mov rsi, invalid_opcode
     call set_idt_entry
 
+    mov rdi, 7
+    mov rsi, generic_error
+    call set_idt_entry
+    mov rdi, 8
+    call set_idt_entry
+    mov rdi, 9
+    call set_idt_entry
+    mov rdi, 10
+    call set_idt_entry
+    mov rdi, 11
+    call set_idt_entry
+    mov rdi, 12
+    call set_idt_entry
+    mov rdi, 13
+    call set_idt_entry
+
     mov rdi, 14
     mov rsi, pagefault
+    call set_idt_entry
+
+    ; -- Keyboard --
+    mov rdi, 32
+    mov rsi, PIC_RTC
+    call set_idt_entry
+
+    mov rdi, 33
+    mov rsi, keyboard_handler
     call set_idt_entry
 
     ; create descriptor
@@ -97,6 +135,17 @@ Forcefail_div_zero:
     jmp HALT
 
 
+errstr_generic db `#?? (?)\nAn unknown error has occured`
+errstr_generic_len dw $-errstr_generic
+generic_error:
+    cli
+    call intrp_prep
+    lea rbx, [rel errstr_generic]
+    movzx ecx, word [errstr_generic_len]
+    call print
+    jmp HALT
+
+
 errstr_invop db `#UD (6)\nInvalid Opcode`
 errstr_invop_len dw $-errstr_invop
 invalid_opcode:
@@ -137,3 +186,26 @@ pagefault:
 Forcefail_pagefault:
     mov rax, [0x12345678]   ; this is probably unmapped, otherwise os just halts
     jmp HALT
+
+
+PIC_RTC:
+    mov al, 'a'
+    call putc
+    iretq
+
+
+keyboard_handler:
+    in al, 0x60     ; scancode
+
+    test al, 0x80
+    jnz .key_released
+
+    ; key pressed:   
+    call newline 
+    call putx
+
+.key_released:
+
+    mov al, 0x20
+    out 0x20, al    ; end of input
+    iretq

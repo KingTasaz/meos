@@ -26,6 +26,9 @@ col_white db 0x0F
 col_error db 0x04
 
 ; -- strings --
+HEXTABLE:
+    db '0123456789ABCDEF'
+
 str_hello_len dw 5
 str_hello db 'Hello'
 
@@ -43,6 +46,12 @@ Kernel_entrypoint:
     ; load IDT
     call init_idt
 
+    ; enable IRQs and interrupts
+    in  al, 0x21       ; master PIC data port
+    and al, 0xFD       ; clear bit 1
+    out 0x21, al
+    sti
+
     ;jmp HALT
 
     call clear_screen
@@ -50,6 +59,9 @@ Kernel_entrypoint:
     lea rbx, [rel str_hello]
     movzx ecx, word [str_hello_len]
     call print
+
+    mov al, 0xaa
+    call putx
 
     .halt: hlt
     jmp .halt
@@ -102,10 +114,50 @@ putc:
     ret
 
 
+putx:
+; AL = 8-bit hex value
+
+    push rax
+
+    mov al, '0'
+    call putc
+    mov al, 'x'
+    call putc
+
+    pop rax
+    push rax
+    push rbx
+
+    mov bl, al
+    shr al, 4              ; AL = high nibble
+    movzx rax, al
+    mov al, [HEXTABLE + rax]
+    call putc
+
+    mov al, bl
+    and al, 0x0F            ; AL = low nibble
+    movzx rax, al
+    mov al, [HEXTABLE + rax]
+    call putc
+
+    pop rbx
+    pop rax
+    ret
+
+
 newline:
 ; moves the cursor to the next line (\r\n)
     mov word [cursor_x], 0
     inc word [cursor_y]
+
+    push rax
+    mov ax, [cursor_y]
+    cmp ax, word [text_h]
+    jb .done
+    call scroll_screen
+    dec word [cursor_y]
+    .done:
+    pop rax
     ret
 
 print:
@@ -147,6 +199,41 @@ clear_screen:
     mov word [cursor_y], 0
 
     ret
+
+
+scroll_screen:
+    push rsi
+    push rdi
+    push rcx
+    push rax
+
+    movzx rsi, word [text_w]
+    movzx rcx, word [text_h]
+    dec rcx
+    imul rcx, rsi
+    shl rsi, 1                  ; x2 cuz each char is 2 bytes
+    add rsi, VRAM               ; row 1
+    mov rdi, VRAM               ; row 0
+    rep movsw
+
+    ; clear last row
+    movzx rsi, word [text_w]
+    movzx rdi, word [text_h]
+    dec rdi
+    imul rdi, rsi
+    shl rdi, 1
+    add rdi, VRAM
+    xor rax, rax
+    movzx ecx, word [text_w]
+    rep stosw
+
+    pop rax
+    pop rcx
+    pop rdi
+    pop rsi
+
+    ret    
+
 
 
 HALT:
