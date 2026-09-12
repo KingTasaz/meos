@@ -51,8 +51,6 @@ Kernel_entrypoint:
     movzx ecx, word [str_hello_len]
     call print
 
-    jmp Forcefail_invop
-
     .halt: hlt
     jmp .halt
 

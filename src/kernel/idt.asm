@@ -42,8 +42,16 @@ init_idt:
     mov rsi, divide_by_zero
     call set_idt_entry
 
+    mov rdi, 3
+    mov rsi, breakpoint
+    call set_idt_entry
+
     mov rdi, 6
     mov rsi, invalid_opcode
+    call set_idt_entry
+
+    mov rdi, 14
+    mov rsi, pagefault
     call set_idt_entry
 
     ; create descriptor
@@ -89,7 +97,6 @@ Forcefail_div_zero:
     jmp HALT
 
 
-
 errstr_invop db `#UD (6)\nInvalid Opcode`
 errstr_invop_len dw $-errstr_invop
 invalid_opcode:
@@ -101,4 +108,32 @@ invalid_opcode:
     jmp HALT
 Forcefail_invop:
     ud2
+    jmp HALT
+
+
+errstr_breakpoint db `#BP (3)\nBreakpoint`
+errstr_breakpoint_len dw $-errstr_breakpoint
+breakpoint:
+    cli
+    call intrp_prep
+    lea rbx, [rel errstr_breakpoint]
+    movzx ecx, word [errstr_breakpoint_len]
+    call print
+    jmp HALT
+Forcefail_breakpoint:
+    int3
+    jmp HALT
+
+
+errstr_pagefault db `#PF (14)\nPage Fault! Attempted to access an unmapped memory address`
+errstr_pagefault_len dw $-errstr_pagefault
+pagefault:
+    cli
+    call intrp_prep
+    lea rbx, [rel errstr_pagefault]
+    movzx ecx, word [errstr_pagefault_len]
+    call print
+    jmp HALT
+Forcefail_pagefault:
+    mov rax, [0x12345678]   ; this is probably unmapped, otherwise os just halts
     jmp HALT
