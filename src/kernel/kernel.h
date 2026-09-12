@@ -1,4 +1,9 @@
-#pragma once
+#ifndef KERNEL_H
+#define KERNEL_H
+
+#define hlt asm volatile ("hlt")
+
+#include "types.h"
 
 // Sends the CPU into an infinite state of waiting.
 // Intended as a way to permanently stop processing
@@ -20,5 +25,12 @@ any additional arguments are put onto the stack
 
 Floats are put into special registers XMM0-XMM7
 */
+
 extern void putc(char c);
 extern void print(const char *str, int length);
+extern void clear_screen(void);
+extern void newline(void);
+extern void scroll_screen(void);
+extern void set_text_colour(byte colour);
+
+#endif

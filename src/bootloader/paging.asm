@@ -51,6 +51,8 @@ Prepare_paging:
 ; SS:ESP is a pointer to memory that can be used as a small stack
 
     ; zero out the 20kb buffer
+    xor ax, ax
+    mov es, ax
     mov edi, PML4
     push di ; (rep stosd modifies di)
     mov ecx, 5*0x1000/4 ; 5120 dwords (20kb)

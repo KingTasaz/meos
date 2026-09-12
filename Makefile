@@ -10,8 +10,14 @@ build/kernel.o: src/kernel/kernel.asm .force-rebuild
 build/kernel_c.o: src/kernel/kernel.c .force-rebuild
 	x86_64-elf-gcc -ffreestanding -mno-red-zone -m64 -c -mcmodel=kernel src/kernel/kernel.c -o build/kernel_c.o
 
-build/kernel.elf: build/kernel.o build/kernel_c.o linker.ld
-	x86_64-elf-ld -T linker.ld -o build/kernel.elf build/kernel.o build/kernel_c.o
+build/keyboard_c.o: src/kernel/keyboard.c .force-rebuild
+	x86_64-elf-gcc -ffreestanding -mno-red-zone -m64 -c -mcmodel=kernel src/kernel/keyboard.c -o build/keyboard_c.o
+
+build/timer_c.o: src/kernel/timer.c .force-rebuild
+	x86_64-elf-gcc -ffreestanding -mno-red-zone -m64 -c -mcmodel=kernel src/kernel/timer.c -o build/timer_c.o
+
+build/kernel.elf: build/kernel.o build/kernel_c.o build/keyboard_c.o build/timer_c.o linker.ld
+	x86_64-elf-ld -T linker.ld -o build/kernel.elf build/kernel.o build/kernel_c.o build/keyboard_c.o build/timer_c.o
 
 build/kernel.bin: build/kernel.elf
 	x86_64-elf-objcopy -O binary build/kernel.elf build/kernel.bin

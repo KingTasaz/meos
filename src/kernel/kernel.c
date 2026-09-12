@@ -1,19 +1,68 @@
 #include "kernel.h"
+#include "types.h"
+#include "keyboard.h"
+#include "timer.h"
 
+
+// Functions
 void print_num(int num);
-void print_hex(unsigned int hex);
+void print_hex(uint64_t hex);
 void println(const char* string);
 
-// MARK: Kernel
-void kernel_main(void)
+// Colours
+byte col_white = 0x0F;
+byte col_red = 0x04;
+byte col_green = 0x0A;
+byte col_blue = 0x09;
+byte col_yell = 0x0E;
+byte col_cyan = 0x0B;
+
+bool_t hexOutputIsColoured = true;
+bool_t numOutputIsColoured = true;
+
+// MARK: Kernel Entry
+void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count)
 {
-    print("Hello from C!\n", 14);
+    set_text_colour(col_cyan);
+    printf("===== MEOS is Loading =====\n");
+    set_text_colour(col_white);
+
+    printf("Memory Map: %x, map count: %d\n", memory_map, memory_map_count);
+    uint64_t total_free_memory = 0;
+    for (int i = 0; i < memory_map_count; i++)
+    {
+        if (i < 5) {
+            printf(
+                "- index #%d: BASE %x LENGTH %x TYPE %d\n",
+                i,
+                memory_map[i].base,
+                memory_map[i].length,
+                memory_map[i].type
+            );
+        }
+
+        if (memory_map[i].type == MemoryMapType_FREE)
+            total_free_memory += memory_map[i].length;
+    }
+    printf("Total Free Memory: %d Bytes (%d MiB)\n", total_free_memory, total_free_memory / 1024 / 1024);
 
     printf("Format Test 1\n");
     printf("Format Test 2: %c\n", 'a');
     printf("Format Test 3: %s %c\n", "string string 12", '3');
     printf("Format Test 4: %d\n", 123);
-    printf("Format Test 5: %x\n", 0xDEADBEEF);
+    printf("Format Test 5: %x\n", 0xDEADBEEFDEADBEEF);
+    printf("Format Test 6: %c %c %c\n", 'a', 'b', 'c');
+    printf("Format Test 7: %s %c%c %s is %x%d\n", "hello", 'm', 'y', "name", 0xDA, 5);
+    printf("Formatting: 100%% working\n");
+
+    printf("Ticks: %d\n", getticks());
+    delay(10);
+    printf("Ticks: %d\n", getticks());
+
+    printf("\nBegin typing...\n>> ");
+    while (1) {
+        putc(getchar());
+    }
 
     halt();
 }
@@ -32,6 +81,7 @@ void halt(void)
 char numbers[] = "0123456789";
 void print_num(int num)
 {
+    set_text_colour(col_blue);
     int rem;
 
     char buffer[10];
@@ -50,12 +100,14 @@ void print_num(int num)
 
     while (--count >= 0)
         putc(buffer[count]);
+    set_text_colour(col_white);
 }
 
 char hexdigits[] = "0123456789ABCDEF";
-void print_hex(unsigned int hex)
+void print_hex(uint64_t hex)
 {
-    int rem;
+    set_text_colour(col_yell);
+    uint64_t rem;
 
     char buffer[16];
     int count = 0;
@@ -71,6 +123,7 @@ void print_hex(unsigned int hex)
 
     while (--count >= 0)
         putc(buffer[count]);
+    set_text_colour(col_white);
 }
 
 void println(const char* string)
@@ -103,7 +156,7 @@ void printf(const char* __restrict__ format, ...)
                 break;
 
             case 'x':   // hex
-                print_hex(__builtin_va_arg(args, unsigned int));
+                print_hex(__builtin_va_arg(args, uint64_t));
                 break;
 
             case 'c':   // char

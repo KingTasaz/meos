@@ -44,8 +44,16 @@ section .text.entry
 global Kernel_entrypoint
 global putc
 global print
+global clear_screen
+global newline
+global scroll_screen
+global set_text_colour
 
 Kernel_entrypoint:
+; On entry, rdi and rsi contain memory information collection from stage2
+    push rdi    ; pushing them to the stack here so they are ready as inputs for kernel_main
+    push rsi    ; without worrying about the registers being overwritten
+
     cli
 
     ; load IDT
@@ -53,9 +61,17 @@ Kernel_entrypoint:
 
     ; enable IRQs and interrupts
     in  al, 0x21       ; master PIC data port
-    and al, 0xFD       ; clear bit 1
+    and al, 0xFC       ; clear bit 0 and 1
     out 0x21, al
     sti
+
+    ; Configure PIT
+    mov al, 0x36
+    out 0x43, al
+    mov ax, 11932   ; 10 ms interval
+    out 0x40, al
+    mov al, ah
+    out 0x40, al
 
     ; Switch over to C
     call clear_screen
@@ -64,6 +80,8 @@ Kernel_entrypoint:
     call print
     call newline
 
+    pop rsi
+    pop rdi
     and rsp, -16
     call kernel_main
 
@@ -77,6 +95,9 @@ putc:
 ; print a single character to the screen
 ; RDI = character
     push rax
+
+    test rdi, rdi
+    je .done
 
     mov al, dil
     cmp al, `\n`
@@ -115,6 +136,17 @@ putc:
     .newline:
     mov word [cursor_x], 0
     inc word [cursor_y]
+
+    mov ax, word [text_h]
+    cmp word [cursor_y], ax
+    jb .done
+
+    call scroll_screen
+    mov ax, word [text_h]
+    dec ax
+    mov word [cursor_y], ax
+
+    .done:
     pop rax
     ret
 
@@ -247,6 +279,11 @@ scroll_screen:
 
     ret    
 
+
+set_text_colour:
+; RDI - colour
+    mov [text_col], dil
+    ret
 
 
 HALT:

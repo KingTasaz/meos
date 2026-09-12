@@ -20,8 +20,10 @@ Is_longmode_supported:
 
 
 Enter_long_mode:
+
     mov edi, PML4
     mov eax, 10100000b  ; PAE and PGE bits
+    mov eax, 1 << 5     ; just PAE for now
     mov cr4, eax
     mov edx, edi
     mov cr3, edx        ; edi and cr3 point to PML4
@@ -29,14 +31,15 @@ Enter_long_mode:
     rdmsr
     or eax, 0x00000100  ; LME bit
     wrmsr
-    mov ebx, cr0        ; activate long mode by
-    or ebx, 0x80000001  ; enabling paging and protection simultaneously
-    mov cr0, ebx    
+    mov eax, cr0        ; activate long mode by
+    or eax, 0x80000001  ; enabling paging and protection simultaneously
+    mov cr0, eax    
     
     lgdt [rel GDTR]
     jmp CODE_SEL:LONGMODE   ; mode switch jump
 LONGMODE:
     BITS 64
+    
     mov ax, DATA_SEL    ; set all segments registers to DATA_SEL
     mov ds, ax
     mov es, ax
@@ -54,5 +57,7 @@ HIGH_KERNEL:
     mov rax, cr3        ; flush TLB
     mov cr3, rax
 
+    mov rdi, MEMORY_MAP + KERNEL_VIRT_BASE
+    movzx rsi, word [memory_map_count + KERNEL_VIRT_BASE]
     mov rax, KERNEL_ENTRY
     jmp rax

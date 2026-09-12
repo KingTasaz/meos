@@ -1,2 +1,14 @@
 Diagnostics:
-  Suppress: incompatible-library-redeclaration
+  Suppress: [incompatible-library-redeclaration, bool_redeclaration]
+  UnusedIncludes: None
+
+Index:
+  StandardLibrary: false
+
+CompileFlags:
+  Add:
+    - -ffreestanding
+    - -nostdinc
+    - -I./src
+  Remove:
+    - -stdlib=*

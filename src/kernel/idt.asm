@@ -1,5 +1,8 @@
 BITS 64
 
+extern keyboard_IRQ_handler
+extern ticks
+
 align 16
 idt:
     times 16*64 db 0
@@ -84,7 +87,7 @@ init_idt:
     call set_idt_entry
 
     ; -- Keyboard --
-    mov rdi, 32
+    mov rdi, 0x20
     mov rsi, PIC_RTC
     call set_idt_entry
 
@@ -189,20 +192,17 @@ Forcefail_pagefault:
 
 
 PIC_RTC:    ; idk what this does
+    inc qword [ticks]
+    mov al, 0x20
+    out 0x20, al
     iretq
 
 
 keyboard_handler:
     in al, 0x60     ; scancode
 
-    ;test al, 0x80
-    ;jnz .key_released
-
-    ; key pressed:   
-    ;call newline 
-    ;call putx (if gonna uncomment remember that arg is dil and not al)
-
-.key_released:
+    mov dil, al     ; assuming that rdi is saved on iqr entry
+    call keyboard_IRQ_handler
 
     mov al, 0x20
     out 0x20, al    ; end of input
