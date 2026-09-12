@@ -108,8 +108,8 @@ intrp_prep:
     call clear_screen
     mov bl, byte [col_error]
     mov byte [text_col], bl
-    lea rbx, [rel str_intrp]
-    movzx ecx, word [str_intrp_len]
+    lea rdi, [rel str_intrp]
+    movzx rsi, word [str_intrp_len]
     call print
     call newline
     call newline
@@ -123,8 +123,8 @@ divide_by_zero:
     
     call intrp_prep
 
-    lea rbx, [rel errstr_divzero]
-    movzx ecx, word [errstr_divzero_len]
+    lea rdi, [rel errstr_divzero]
+    movzx rsi, word [errstr_divzero_len]
     call print
 
     jmp HALT
@@ -140,8 +140,8 @@ errstr_generic_len dw $-errstr_generic
 generic_error:
     cli
     call intrp_prep
-    lea rbx, [rel errstr_generic]
-    movzx ecx, word [errstr_generic_len]
+    lea rdi, [rel errstr_generic]
+    movzx rsi, word [errstr_generic_len]
     call print
     jmp HALT
 
@@ -151,8 +151,8 @@ errstr_invop_len dw $-errstr_invop
 invalid_opcode:
     cli
     call intrp_prep
-    lea rbx, [rel errstr_invop]
-    movzx ecx, word [errstr_invop_len]
+    lea rdi, [rel errstr_invop]
+    movzx rsi, word [errstr_invop_len]
     call print
     jmp HALT
 Forcefail_invop:
@@ -165,8 +165,8 @@ errstr_breakpoint_len dw $-errstr_breakpoint
 breakpoint:
     cli
     call intrp_prep
-    lea rbx, [rel errstr_breakpoint]
-    movzx ecx, word [errstr_breakpoint_len]
+    lea rdi, [rel errstr_breakpoint]
+    movzx rsi, word [errstr_breakpoint_len]
     call print
     jmp HALT
 Forcefail_breakpoint:
@@ -179,8 +179,8 @@ errstr_pagefault_len dw $-errstr_pagefault
 pagefault:
     cli
     call intrp_prep
-    lea rbx, [rel errstr_pagefault]
-    movzx ecx, word [errstr_pagefault_len]
+    lea rdi, [rel errstr_pagefault]
+    movzx rsi, word [errstr_pagefault_len]
     call print
     jmp HALT
 Forcefail_pagefault:
@@ -188,21 +188,19 @@ Forcefail_pagefault:
     jmp HALT
 
 
-PIC_RTC:
-    mov al, 'a'
-    call putc
+PIC_RTC:    ; idk what this does
     iretq
 
 
 keyboard_handler:
     in al, 0x60     ; scancode
 
-    test al, 0x80
-    jnz .key_released
+    ;test al, 0x80
+    ;jnz .key_released
 
     ; key pressed:   
-    call newline 
-    call putx
+    ;call newline 
+    ;call putx (if gonna uncomment remember that arg is dil and not al)
 
 .key_released:
 

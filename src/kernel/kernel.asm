@@ -1,5 +1,7 @@
 BITS 64
 
+extern kernel_main
+
 section .text
 
 %include "src/kernel/idt.asm"
@@ -29,16 +31,19 @@ col_error db 0x04
 HEXTABLE:
     db '0123456789ABCDEF'
 
-str_hello_len dw 5
-str_hello db 'Hello'
+str_hello db 'switching over to C...'
+str_hello_len dw $-str_hello
 
-str_intrp db 'An unrecoverable error occured!'
-str_intrp_len dw $-str_intrp ;31
+str_intrp db 'A Fatal Error has Occurred!'
+str_intrp_len dw $-str_intrp
+
 
 ; MARK: Entrypoint
 ; currently around 0xffffffff800082a3
 section .text.entry
 global Kernel_entrypoint
+global putc
+global print
 
 Kernel_entrypoint:
     cli
@@ -52,16 +57,14 @@ Kernel_entrypoint:
     out 0x21, al
     sti
 
-    ;jmp HALT
-
+    ; Switch over to C
     call clear_screen
-
-    lea rbx, [rel str_hello]
-    movzx ecx, word [str_hello_len]
+    lea rdi, [rel str_hello]
+    movzx rsi, word [str_hello_len]
     call print
+    call newline
 
-    mov al, 0xaa
-    call putx
+    call kernel_main
 
     .halt: hlt
     jmp .halt
@@ -71,9 +74,11 @@ Kernel_entrypoint:
 putc:
 ; PUTC
 ; print a single character to the screen
-; al = character
+; RDI = character
+    push rdi
     push rax
 
+    mov al, dil
     cmp al, `\n`
     jz .newline
 
@@ -105,6 +110,7 @@ putc:
     pop rbx
     je .newline
     pop rax
+    pop rdi
     ret
 
     .newline:
@@ -115,33 +121,32 @@ putc:
 
 
 putx:
-; AL = 8-bit hex value
-
-    push rax
-
-    mov al, '0'
-    call putc
-    mov al, 'x'
-    call putc
-
-    pop rax
-    push rax
+; rdi = 8-bit hex value
+    push rdi
     push rbx
+    mov rbx, rdi
 
-    mov bl, al
-    shr al, 4              ; AL = high nibble
-    movzx rax, al
-    mov al, [HEXTABLE + rax]
+    mov dil, '0'
+    call putc
+    mov dil, 'x'
     call putc
 
-    mov al, bl
-    and al, 0x0F            ; AL = low nibble
-    movzx rax, al
-    mov al, [HEXTABLE + rax]
+    mov rdi, rbx
+
+    mov bl, dil
+    shr dil, 4              ; AL = high nibble
+    movzx rdi, dil
+    mov dil, [HEXTABLE + rdi]
+    call putc
+
+    mov dil, bl
+    and dil, 0x0F            ; AL = low nibble
+    movzx rdi, dil
+    mov dil, [HEXTABLE + rdi]
     call putc
 
     pop rbx
-    pop rax
+    pop rdi
     ret
 
 
@@ -160,38 +165,47 @@ newline:
     pop rax
     ret
 
+
 print:
 ; prints a full string of text
-; rbx - string pointer
-; ecx - length
+; rdi - string pointer
+; rsi - length
+    push rdi
     push rax
-    .loop:
-        mov al, [rbx]
-        call putc
-        inc rbx
-        loop .loop
-    pop rax
-    ret
+    push rcx
 
+    mov rax, rdi
+    mov rcx, rsi
+    .loop:
+        mov dil, [rax]
+        call putc
+        inc rax
+        loop .loop
+
+    pop rcx
+    pop rax
+    pop rdi
+    ret
 
 
 clear_screen:
 ; attempts to clear the full screen (based on text width and height)
-; modifies: ecx
 
     push rdi
     push rax
+    push rcx
 
     mov rdi, VRAM
     xor rax, rax
-    xor ecx, ecx
+    xor rcx, rcx
     movzx rax, word [text_w]
-    movzx ecx, word [text_h]
-    mul ecx
-    mov ecx, eax
+    movzx rcx, word [text_h]
+    mul rcx
+    mov rcx, rax
     xor rax, rax    ; ax 0x0000 = 00:0:0 = space + black + n/a
     rep stosw
 
+    pop rcx
     pop rax
     pop rdi
 
