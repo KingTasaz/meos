@@ -64,6 +64,7 @@ Kernel_entrypoint:
     call print
     call newline
 
+    and rsp, -16
     call kernel_main
 
     .halt: hlt
@@ -75,7 +76,6 @@ putc:
 ; PUTC
 ; print a single character to the screen
 ; RDI = character
-    push rdi
     push rax
 
     mov al, dil
@@ -110,7 +110,6 @@ putc:
     pop rbx
     je .newline
     pop rax
-    pop rdi
     ret
 
     .newline:
