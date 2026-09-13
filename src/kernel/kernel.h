@@ -6,6 +6,14 @@
 
 #include "types.h"
 
+typedef struct PageFaultFrame
+{
+    uint64_t error_code;
+    uint64_t rip;
+    uint64_t cs;
+    uint64_t rflags;
+} PageFaultFrame;
+
 // Sends the CPU into an infinite state of waiting.
 // Intended as a way to permanently stop processing
 void halt(void);

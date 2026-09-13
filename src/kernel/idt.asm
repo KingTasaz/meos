@@ -177,21 +177,16 @@ Forcefail_breakpoint:
     jmp HALT
 
 
-errstr_pagefault db `#PF (14)\nPage Fault! Attempted to access an unmapped memory address`
-errstr_pagefault_len dw $-errstr_pagefault
+extern faultHandler_pagefault
 pagefault:
     cli
-    call intrp_prep
-    lea rdi, [rel errstr_pagefault]
-    movzx rsi, word [errstr_pagefault_len]
-    call print
-    jmp HALT
-Forcefail_pagefault:
-    mov rax, [0x12345678]   ; this is probably unmapped, otherwise os just halts
+    ; CPU pushes RIP, CS, RFLAGS, error code
+    mov rdi, rsp
+    call faultHandler_pagefault
     jmp HALT
 
 
-PIC_RTC:    ; idk what this does
+PIC_RTC:    ; timer
     inc qword [ticks]
     mov al, 0x20
     out 0x20, al

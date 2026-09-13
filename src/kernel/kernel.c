@@ -4,15 +4,9 @@
 #include "timer.h"
 #include "memory.h"
 
-// Data
+// MARK: Data
 uint64_t KERNEL_virtualBase;
 uint64_t KERNEL_virtualAddr;
-
-
-// Functions
-void print_num(int num);
-void print_hex(uint64_t hex);
-void println(const char* string);
 
 // Colours
 byte col_white = 0x0F;
@@ -24,6 +18,191 @@ byte col_cyan = 0x0B;
 
 bool_t hexOutputIsColoured = true;
 bool_t numOutputIsColoured = true;
+
+
+void halt(void)
+{
+    while (1) {
+        asm volatile ("hlt");
+    }
+}
+
+
+
+
+
+// MARK: Printf
+char numbers[] = "0123456789";
+void print_num(int num)
+{
+    if (numOutputIsColoured)
+        set_text_colour(col_blue);
+
+    int rem;
+
+    char buffer[10];
+    int count = 0;
+
+    if (num < 0) {
+        putc('-');
+        num = num * -1;
+    }
+
+    do {
+        rem = num % 10;
+        num = num / 10;
+        buffer[count++] = numbers[rem];
+    } while (num && count < 10);
+
+    while (--count >= 0)
+        putc(buffer[count]);
+
+    if (numOutputIsColoured)
+        set_text_colour(col_white);
+}
+
+char hexdigits[] = "0123456789ABCDEF";
+void print_hex(uint64_t hex)
+{
+    if (hexOutputIsColoured)
+        set_text_colour(col_yell);
+
+    uint64_t rem;
+
+    char buffer[16];
+    int count = 0;
+
+    putc('0');
+    putc('x');
+
+    do {
+        rem = hex % 16;
+        hex = hex / 16;
+        buffer[count++] = hexdigits[rem];
+    } while (hex && count < 16);
+
+    while (--count >= 0)
+        putc(buffer[count]);
+
+    if (hexOutputIsColoured)
+        set_text_colour(col_white);
+}
+
+void println(const char* string)
+{
+    for (const char* p = string; *p; p++)
+        putc(*p);
+}
+
+
+void printf(const char* __restrict__ format, ...)
+{
+    __builtin_va_list args;
+    __builtin_va_start(args, format);
+
+    for (const char* p = format; *p; p++)
+    {
+        if (*p != '%') {
+            putc(*p);
+            continue;
+        }
+
+        p++;
+
+        if (!*p)
+            break;
+
+        switch (*p) {
+            case 'd':   // int
+                print_num(__builtin_va_arg(args, int));
+                break;
+
+            case 'x':   // hex
+                print_hex(__builtin_va_arg(args, uint64_t));
+                break;
+
+            case 'c':   // char
+                putc((char)__builtin_va_arg(args, int));
+                break;
+
+            case 's':   // string
+                println(__builtin_va_arg(args, char* ));
+                break;
+
+            case '%':
+                putc('%');
+                break;
+        }
+    }
+
+    __builtin_va_end(args);
+}
+
+
+
+
+
+// MARK: Failures
+void VGA_KernelFaultEntry(void)
+{
+    hexOutputIsColoured = false;
+    numOutputIsColoured = false;
+    newline();
+    newline();
+    set_text_colour(col_red);
+    printf("================ KERNEL PANIC ================\n");
+    newline();
+    printf("The kernel encountered an unrecoverable error.\n");
+    newline();
+}
+
+void VGA_KernelFaultExit(void)
+{
+    newline();
+    printf("==============================================\n");
+}
+
+
+static const char* const pagefault_errorcodes[] = {
+    "Present",
+    "Write",
+    "User",
+    "Reserved",
+    "Fetch"
+};
+void faultHandler_pagefault(PageFaultFrame* frame)
+{ 
+
+    uint64_t cr2;
+    asm volatile ("mov %%cr2, %0" : "=r"(cr2));
+
+    VGA_KernelFaultEntry();
+    
+    printf("PAGE FAULT (#PF)\n");
+    printf("Access violation at memory address %x\n", cr2);
+    if (!frame->error_code) { printf("Did you attempt to free a null pointer?\n"); }
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+
+    printf("Error Code:         %x ( ", frame->error_code);
+    if (frame->error_code & 0x01) { printf("%s ", pagefault_errorcodes[0]); }
+    else { printf("!%s ", pagefault_errorcodes[0]); }
+    if (frame->error_code & 0x02) { printf("%s ", pagefault_errorcodes[1]); }
+    if (frame->error_code & 0x04) { printf("%s ", pagefault_errorcodes[2]); }
+    if (frame->error_code & 0x08) { printf("%s ", pagefault_errorcodes[3]); }
+    if (frame->error_code & 0x10) { printf("%s ", pagefault_errorcodes[4]); }
+    printf(")\n");
+
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+void __forcefail_pagefault(void) { *(volatile uint64_t*)0xDEADBEEF = 123; }
+
+
+
+
 
 // MARK: Kernel Entry
 void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t kernel_size)
@@ -80,7 +259,7 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     kfree(b);
     kfree(c);
 
-
+    
 
 
     printf("\nBegin typing...\n>> ");
@@ -90,116 +269,3 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 
     halt();
 }
-
-
-void halt(void)
-{
-    while (1) {
-        asm volatile ("hlt");
-    }
-}
-
-
-
-// MARK: Printf
-char numbers[] = "0123456789";
-void print_num(int num)
-{
-    set_text_colour(col_blue);
-    int rem;
-
-    char buffer[10];
-    int count = 0;
-
-    if (num < 0) {
-        putc('-');
-        num = num * -1;
-    }
-
-    do {
-        rem = num % 10;
-        num = num / 10;
-        buffer[count++] = numbers[rem];
-    } while (num && count < 10);
-
-    while (--count >= 0)
-        putc(buffer[count]);
-    set_text_colour(col_white);
-}
-
-char hexdigits[] = "0123456789ABCDEF";
-void print_hex(uint64_t hex)
-{
-    set_text_colour(col_yell);
-    uint64_t rem;
-
-    char buffer[16];
-    int count = 0;
-
-    putc('0');
-    putc('x');
-
-    do {
-        rem = hex % 16;
-        hex = hex / 16;
-        buffer[count++] = hexdigits[rem];
-    } while (hex && count < 16);
-
-    while (--count >= 0)
-        putc(buffer[count]);
-    set_text_colour(col_white);
-}
-
-void println(const char* string)
-{
-    for (const char* p = string; *p; p++)
-        putc(*p);
-}
-
-
-void printf(const char* __restrict__ format, ...)
-{
-    __builtin_va_list args;
-    __builtin_va_start(args, format);
-
-    for (const char* p = format; *p; p++)
-    {
-        if (*p != '%') {
-            putc(*p);
-            continue;
-        }
-
-        p++;
-
-        if (!*p)
-            break;
-
-        switch (*p) {
-            case 'd':   // int
-                print_num(__builtin_va_arg(args, int));
-                break;
-
-            case 'x':   // hex
-                print_hex(__builtin_va_arg(args, uint64_t));
-                break;
-
-            case 'c':   // char
-                putc((char)__builtin_va_arg(args, int));
-                break;
-
-            case 's':   // string
-                println(__builtin_va_arg(args, char* ));
-                break;
-
-            case '%':
-                putc('%');
-                break;
-        }
-    }
-
-    __builtin_va_end(args);
-}
-
-
-// Failures
-
