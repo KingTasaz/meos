@@ -7,6 +7,10 @@
 #define BITMAP_PHYSICAL 0x100000    // start searching here for bitmap space
 // 0xFFFFFFFF80100000
 
+#define PML4_VIRTUAL (KERNEL_virtualBase + 0xB000)
+//#define PDPT_VIRTUAL (KERNEL_virtualBase + 0xC000)
+//#define PD_VIRTUAL (KERNEL_virtualBase + 0xD000)
+
 MemoryMapEntry* memoryMaps;
 uint64_t mapCount;
 uint64_t totalMemory = 0;       // total amount of installed system ram
@@ -141,20 +145,20 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     printf("Bitmap set.\n");
 
     printf("Testing Page Allocation...\n");
-    void* a = alloc_page();
-    void* b = alloc_page();
-    void* c = alloc_page();
+    uint64_t a = alloc_page();
+    uint64_t b = alloc_page();
+    uint64_t c = alloc_page();
 
     printf("A: %x\n", a);
     printf("B: %x\n", b);
     printf("C: %x\n", c);
 
-    *(uint8_t*)b = 0xDA;
+    *(uint8_t*)(KERNEL_virtualBase + b) = 0xDA;
     free_page(b);
 
-    void* d = alloc_page();
+    uint64_t d = alloc_page();
 
-    uint8_t val = *(uint8_t*)d;
+    uint8_t val = *(uint8_t*)(KERNEL_virtualBase + d);
 
     printf("D: %x (%x)\n", d, val);
 
@@ -168,6 +172,21 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     free_page(a);
     free_page(c);
     free_page(d);
+
+
+    printf("Attempting to map a page...\n");
+    //              0xFFFFFFFF80100000
+    uint64_t virt = 0x40000000ULL;
+    uint64_t vir2 = 0x40000000ULL;
+    uint64_t phys = alloc_page();
+    map_page(virt, phys, PAGE_WRITE);
+    map_page(vir2, phys, PAGE_WRITE);
+    *(uint8_t*)vir2 = 0xDC;
+    printf("Expect 0xDC: %x\n", *(uint8_t*)virt);
+    unmap_page(virt);
+    unmap_page(vir2);
+    
+
 
     printf("Memory Initialized.\n");
 }
@@ -189,7 +208,7 @@ void print_all_memory_maps(void)
     }
 }
 
-void* alloc_page(void)
+uint64_t alloc_page(void)
 {
     // A possibly later optimization:
     // Keep track of large chunks to search for memory in
@@ -213,22 +232,159 @@ void* alloc_page(void)
             bitmap_set(page);
             uint64_t physical = page * PAGE_SIZE;
             memusgtrckr_allocated += PAGE_SIZE;
-            return (void*)(KERNEL_virtualBase + physical);
+            return physical;
         }
     }
 
-    return NULL;
+    return 0;
 }
 
 
-void free_page(void* page)
+void free_page(uint64_t page)
 {
     if (!page)
         return;
 
-    uint64_t page_physical = (uint64_t)page - KERNEL_virtualBase;
-    bitmap_clear(page_physical / PAGE_SIZE);
+    bitmap_clear(page / PAGE_SIZE);
     memusgtrckr_allocated -= PAGE_SIZE;
+}
+
+void _map_page_failure(void)
+{
+    set_text_colour(0x04);
+    printf("ERROR KRM1: Failed to map page!\n");
+    halt();
+}
+
+void _unmap_page_failure(void)
+{
+    set_text_colour(0x04);
+    printf("ERROR KRM2: Failed to unmap page!\n");
+    halt();
+}
+
+void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
+{
+    uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
+    uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
+    uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
+    uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
+
+    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
+    uint64_t* pdpt;
+    uint64_t* pd;
+    uint64_t* pt;
+
+    if (!pml4)
+        _map_page_failure();
+
+    const uint64_t pml4_entry = pml4[pml4_index];
+    if (!(pml4_entry & PAGE_PRESENT))
+    {   // need to allocate a new page
+        uint64_t new_table = alloc_page();
+        memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
+        pml4[pml4_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pdpt = (uint64_t*)(KERNEL_virtualBase + new_table);
+    } else
+    {   // pdpt already exists
+        pdpt = (uint64_t*)(KERNEL_virtualBase + (pml4_entry & ~0xFFFULL));
+    }
+
+    if (!pdpt)
+        _map_page_failure();
+
+    const uint64_t pdpt_entry = pdpt[pdpt_index];
+    if (!(pdpt_entry & PAGE_PRESENT))
+    {
+        uint64_t new_table = alloc_page();
+        memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
+        pdpt[pdpt_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pd = (uint64_t*)(KERNEL_virtualBase + new_table);
+    } else
+    {
+        pd = (uint64_t*)(KERNEL_virtualBase + (pdpt_entry & ~0xFFFULL));
+    }
+
+    if (!pd)
+        _map_page_failure();
+
+    const uint64_t pd_entry = pd[pd_index];
+    bool_t isNewPT = false;
+    if (pd_entry & PAGE_LARGE_SIZE)
+    {
+        isNewPT = true;
+        uint64_t new_table = alloc_page();
+        memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
+        pd[pd_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pt = (uint64_t*)(KERNEL_virtualBase + new_table);
+
+        uint64_t largePhysical = pd_entry & ~0x1FFFFFULL;
+        for (uint64_t i = 0; i < 512; i++)
+        {
+            pt[i] = largePhysical + i * PAGE_SIZE | PAGE_PRESENT | PAGE_WRITE;
+        }
+    } else if (!(pd_entry & PAGE_PRESENT))
+    {
+        isNewPT = true;
+        uint64_t new_table = alloc_page();
+        memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
+        pd[pd_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pt = (uint64_t*)(KERNEL_virtualBase + new_table);
+    } else
+    {
+        pt = (uint64_t*)(KERNEL_virtualBase + (pd_entry & ~0xFFFULL));
+    }
+
+    physicalAddress &= ~0xFFFULL; // make sure it's page-aligned
+    pt[pt_index] = physicalAddress | flags | PAGE_PRESENT;
+
+    if (!isNewPT)
+        asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");
+}
+
+
+void unmap_page(uint64_t virtualAddress)
+{
+    uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
+    uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
+    uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
+    uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
+
+    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
+    uint64_t* pdpt;
+    uint64_t* pd;
+    uint64_t* pt;
+
+    if (!pml4)
+        _unmap_page_failure();
+
+    const uint64_t pml4_entry = pml4[pml4_index];
+    pdpt = (uint64_t*)(KERNEL_virtualBase + (pml4_entry & ~0xFFFULL));
+
+    if (!pdpt)
+        _unmap_page_failure();
+
+    const uint64_t pdpt_entry = pdpt[pdpt_index];
+    pd = (uint64_t*)(KERNEL_virtualBase + (pdpt_entry & ~0xFFFULL));
+
+    if (!pd)
+        _unmap_page_failure();
+
+    const uint64_t pd_entry = pd[pd_index];
+    if (pd_entry & PAGE_LARGE_SIZE)
+        _unmap_page_failure();
+    else
+        pt = (uint64_t*)(KERNEL_virtualBase + (pd_entry & ~0xFFFULL));
+
+    pt[pt_index] = 0ULL;
+    asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");
+}
+
+
+void memset(char* __restrict__ const dst, const byte value, const uint64_t size)
+{
+    for (int i = 0; i < size; i++)
+        dst[i] = value;
 }
 
 

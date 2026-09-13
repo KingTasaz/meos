@@ -3,6 +3,10 @@
 
 #include "types.h"
 
+#define PAGE_PRESENT    (1 << 0)   // Bit 0 => Page present
+#define PAGE_WRITE      (1 << 1)   // Bit 1 => Page writable
+#define PAGE_LARGE_SIZE (1 << 7)   // Bit 7 => 2MB page size, ignore PT
+
 typedef struct memstat_t {
     uint64_t total;
     uint64_t used;
@@ -16,14 +20,21 @@ void print_all_memory_maps(void);
 
 // Attempt to allocate a 4 KiB page of ram  
 // Returns NULL on failure
-void* alloc_page(void);
+uint64_t alloc_page(void);
 
 // Free a page of ram
-void free_page(void* page);
+void free_page(uint64_t page);
+
+// Map a virtual address to a physical one
+void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags);
+void unmap_page(uint64_t virtualAddress);
 
 // Fill a packet with diagnostics about current memory usage  
 // This is done via passing a pointer because as i am making
 // this function I havent actually created malloc()
 void memstat(memstat_t* packet);
+
+// Fill a region of memory with a singular repeating value
+void memset(char* __restrict__ const dst, const byte value, const uint64_t size);
 
 #endif

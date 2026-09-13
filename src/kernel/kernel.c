@@ -50,6 +50,19 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     int x = 2;
     printf("X @ %x\n", &x);
 
+    map_page(0x40000000, alloc_page(), PAGE_WRITE);
+    map_page(0x40001000, alloc_page(), PAGE_WRITE);
+    map_page((KERNEL_virtualBase + 0x110000), alloc_page(), PAGE_WRITE);
+    *(uint8_t*)0x40000000 = 0xAA;
+    *(uint8_t*)0x40001000 = 0xBB;
+    *(uint8_t*)(KERNEL_virtualBase + 0x110000) = 0xCC;
+    printf("Expect 0xAA: %x\n", *(uint8_t*)0x40000000);
+    printf("Expect 0xBB: %x\n", *(uint8_t*)0x40001000);
+    printf("Expect 0xCC: %x\n", *(uint8_t*)(KERNEL_virtualBase + 0x110000));
+    unmap_page(0x40000000);
+    unmap_page(0x40001000);
+    unmap_page((KERNEL_virtualBase + 0x110000));
+
     printf("\nBegin typing...\n>> ");
     while (1) {
         putc(getchar());
