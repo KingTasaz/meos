@@ -25,9 +25,13 @@ uint64_t alloc_page(void);
 // Free a page of ram
 void free_page(uint64_t page);
 
+// Get the physical mapping from a virtual address  
+// useful to ensure pages arent staying allocated after unmapping
+uint64_t getPhysicalAddress(uint64_t virtualAddress);
+
 // Map a virtual address to a physical one
 void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags);
-void unmap_page(uint64_t virtualAddress);
+uint64_t unmap_page(uint64_t virtualAddress);
 
 // Fill a packet with diagnostics about current memory usage  
 // This is done via passing a pointer because as i am making
@@ -36,5 +40,11 @@ void memstat(memstat_t* packet);
 
 // Fill a region of memory with a singular repeating value
 void memset(char* __restrict__ const dst, const byte value, const uint64_t size);
+
+// Allocate a chunk of virtual memory from the heap
+void* kmalloc(uint64_t size);
+
+// Free a chunk of virtual memory from the heap
+void kfree(void* ptr);
 
 #endif

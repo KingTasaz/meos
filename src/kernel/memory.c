@@ -24,6 +24,9 @@ uint64_t bitmapSize;
 uint64_t memusgtrckr_kernel_reserved = 0;
 uint64_t memusgtrckr_allocated = 0;
 
+static const uint64_t heap_start = 0x40000000;
+static uint64_t heap_current = heap_start;
+
 void bitmap_set(uint64_t page)
 {
     page_bitmap[page / 8] |= (1 << (page % 8));
@@ -336,14 +339,17 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
     }
 
     physicalAddress &= ~0xFFFULL; // make sure it's page-aligned
+    
+    
     pt[pt_index] = physicalAddress | flags | PAGE_PRESENT;
 
-    if (!isNewPT)
+    if (!isNewPT) {
         asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");
+    }
 }
 
 
-void unmap_page(uint64_t virtualAddress)
+uint64_t getPhysicalAddress(uint64_t virtualAddress)
 {
     uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
     uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
@@ -376,6 +382,47 @@ void unmap_page(uint64_t virtualAddress)
     else
         pt = (uint64_t*)(KERNEL_virtualBase + (pd_entry & ~0xFFFULL));
 
+    uint64_t old_address = pt[pt_index] & ~PAGE_WRITE & ~PAGE_PRESENT;
+    return old_address;   
+}
+
+
+uint64_t unmap_page(uint64_t virtualAddress)
+{
+    uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
+    uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
+    uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
+    uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
+
+    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
+    uint64_t* pdpt;
+    uint64_t* pd;
+    uint64_t* pt;
+
+    if (!pml4)
+        _unmap_page_failure();
+
+    const uint64_t pml4_entry = pml4[pml4_index];
+    pdpt = (uint64_t*)(KERNEL_virtualBase + (pml4_entry & ~0xFFFULL));
+
+    if (!pdpt)
+        _unmap_page_failure();
+
+    const uint64_t pdpt_entry = pdpt[pdpt_index];
+    pd = (uint64_t*)(KERNEL_virtualBase + (pdpt_entry & ~0xFFFULL));
+
+    if (!pd)
+        _unmap_page_failure();
+
+    const uint64_t pd_entry = pd[pd_index];
+    if (pd_entry & PAGE_LARGE_SIZE)
+        _unmap_page_failure();
+    else
+        pt = (uint64_t*)(KERNEL_virtualBase + (pd_entry & ~0xFFFULL));
+
+    uint64_t old_address = pt[pt_index] & ~PAGE_WRITE & ~PAGE_PRESENT;
+    free_page(old_address);
+
     pt[pt_index] = 0ULL;
     asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");
 }
@@ -393,4 +440,52 @@ void memstat(memstat_t* packet)
     packet->total = totalMemory;
     packet->reserved = memusgtrckr_kernel_reserved;
     packet->used = memusgtrckr_allocated;
+}
+
+
+void* kmalloc(uint64_t size)
+{
+    if (!size)
+        return NULL;
+
+    //printf("[ DEBUG ] allocating size of %d\n", size);
+
+    size += sizeof(uint64_t);   // store size of kmalloc call right before pointer
+    uint64_t mempointer = heap_current + sizeof(uint64_t);
+    uint64_t numPages = 0;
+
+    while (size)
+    {
+        //printf("[ DEBUG ] - creating new page\n");
+        uint64_t new_page = alloc_page();
+        if (!new_page)
+            return NULL;    // TODO: Rollback the pages that didnt fail
+
+        uint64_t size_offset = (size > PAGE_SIZE) ? PAGE_SIZE : size;
+        //printf("[ DEBUG ] - size offset will be %d\n", size_offset);
+        map_page(heap_current, new_page, PAGE_WRITE);
+        heap_current += PAGE_SIZE;
+        size -= size_offset;
+
+        numPages++;
+
+        //printf("[ DEBUG ] - size remaining: %d  numPages: %d\n", size, numPages);
+    }
+
+    *(uint64_t*)(mempointer - sizeof(uint64_t)) = numPages;
+    return (void*)mempointer;
+}
+
+
+void kfree(void* ptr)
+{
+    uint64_t numPages = *(uint64_t*)((uint64_t)ptr - sizeof(uint64_t));
+    uint8_t* cptr = ptr;
+
+    while (numPages--)
+    {
+        uint64_t physical = unmap_page((uint64_t)cptr);
+        free_page(physical);
+        cptr += PAGE_SIZE;
+    }
 }

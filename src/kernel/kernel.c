@@ -50,6 +50,7 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     int x = 2;
     printf("X @ %x\n", &x);
 
+    // Test Page Mapping
     map_page(0x40000000, alloc_page(), PAGE_WRITE);
     map_page(0x40001000, alloc_page(), PAGE_WRITE);
     map_page((KERNEL_virtualBase + 0x110000), alloc_page(), PAGE_WRITE);
@@ -62,6 +63,25 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     unmap_page(0x40000000);
     unmap_page(0x40001000);
     unmap_page((KERNEL_virtualBase + 0x110000));
+
+    // Test kmalloc
+    printf("Testing kmalloc...   ");
+    void* a = kmalloc(1000);
+    void* b = kmalloc(5000);
+    void* c = kmalloc(2 * 1024 * 1024);
+    *(uint32_t*)a = 123;
+    *(uint32_t*)b = 456;
+    *(uint32_t*)c = 789;
+    printf("%d %d %d\n",
+        *(uint32_t*)a,
+        *(uint32_t*)b,
+        *(uint32_t*)c);
+    kfree(a);
+    kfree(b);
+    kfree(c);
+
+
+
 
     printf("\nBegin typing...\n>> ");
     while (1) {
@@ -179,3 +199,7 @@ void printf(const char* __restrict__ format, ...)
 
     __builtin_va_end(args);
 }
+
+
+// Failures
+
