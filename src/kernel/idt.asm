@@ -108,7 +108,7 @@ init_idt:
 ; MARK: Callbacks
 ; ----- Handlers -----
 intrp_prep:
-    call clear_screen
+    call newline
     mov bl, byte [col_error]
     mov byte [text_col], bl
     lea rdi, [rel str_intrp]

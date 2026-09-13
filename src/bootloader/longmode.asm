@@ -59,5 +59,6 @@ HIGH_KERNEL:
 
     mov rdi, MEMORY_MAP + KERNEL_VIRT_BASE
     movzx rsi, word [memory_map_count + KERNEL_VIRT_BASE]
+    mov rdx, KERNEL_SECTORS
     mov rax, KERNEL_ENTRY
     jmp rax

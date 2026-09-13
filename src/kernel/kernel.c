@@ -2,6 +2,11 @@
 #include "types.h"
 #include "keyboard.h"
 #include "timer.h"
+#include "memory.h"
+
+// Data
+uint64_t KERNEL_virtualBase;
+uint64_t KERNEL_virtualAddr;
 
 
 // Functions
@@ -21,43 +26,29 @@ bool_t hexOutputIsColoured = true;
 bool_t numOutputIsColoured = true;
 
 // MARK: Kernel Entry
-void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count)
+void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t kernel_size)
 {
     set_text_colour(col_cyan);
     printf("===== MEOS is Loading =====\n");
     set_text_colour(col_white);
 
-    printf("Memory Map: %x, map count: %d\n", memory_map, memory_map_count);
-    uint64_t total_free_memory = 0;
-    for (int i = 0; i < memory_map_count; i++)
-    {
-        if (i < 5) {
-            printf(
-                "- index #%d: BASE %x LENGTH %x TYPE %d\n",
-                i,
-                memory_map[i].base,
-                memory_map[i].length,
-                memory_map[i].type
-            );
-        }
-
-        if (memory_map[i].type == MemoryMapType_FREE)
-            total_free_memory += memory_map[i].length;
-    }
-    printf("Total Free Memory: %d Bytes (%d MiB)\n", total_free_memory, total_free_memory / 1024 / 1024);
+    memory_init(memory_map, memory_map_count, kernel_size);
 
     printf("Format Test 1\n");
-    printf("Format Test 2: %c\n", 'a');
-    printf("Format Test 3: %s %c\n", "string string 12", '3');
-    printf("Format Test 4: %d\n", 123);
-    printf("Format Test 5: %x\n", 0xDEADBEEFDEADBEEF);
-    printf("Format Test 6: %c %c %c\n", 'a', 'b', 'c');
+    // printf("Format Test 2: %c\n", 'a');
+    // printf("Format Test 3: %s %c\n", "string string 12", '3');
+    // printf("Format Test 4: %d\n", 123);
+    // printf("Format Test 5: %x\n", 0xDEADBEEFDEADBEEF);
+    // printf("Format Test 6: %c %c %c\n", 'a', 'b', 'c');
     printf("Format Test 7: %s %c%c %s is %x%d\n", "hello", 'm', 'y', "name", 0xDA, 5);
-    printf("Formatting: 100%% working\n");
+    // printf("Formatting: 100%% working\n");
 
     printf("Ticks: %d\n", getticks());
-    delay(10);
-    printf("Ticks: %d\n", getticks());
+    // delay(10);
+    // printf("Ticks: %d\n", getticks());
+
+    int x = 2;
+    printf("X @ %x\n", &x);
 
     printf("\nBegin typing...\n>> ");
     while (1) {

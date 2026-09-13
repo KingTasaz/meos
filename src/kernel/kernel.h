@@ -2,6 +2,7 @@
 #define KERNEL_H
 
 #define hlt asm volatile ("hlt")
+#define NULL (void* )(0)
 
 #include "types.h"
 
@@ -32,5 +33,8 @@ extern void clear_screen(void);
 extern void newline(void);
 extern void scroll_screen(void);
 extern void set_text_colour(byte colour);
+
+extern uint64_t KERNEL_virtualBase;
+extern uint64_t KERNEL_virtualAddr;
 
 #endif

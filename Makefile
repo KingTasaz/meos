@@ -4,23 +4,29 @@ all: build/os.img
 
 
 # --- Kernel ---
+KERNEL_CFLAGS := -ffreestanding -mno-red-zone -m64 -mcmodel=kernel
+
+KERNEL_C_OBJS := \
+	build/kernel_c.o \
+	build/keyboard_c.o \
+	build/timer_c.o \
+	build/memory_c.o
+
+KERNEL_OBJS := \
+	build/kernel.o \
+	$(KERNEL_C_OBJS)
+
 build/kernel.o: src/kernel/kernel.asm .force-rebuild
 	nasm -f elf64 src/kernel/kernel.asm -o build/kernel.o
 
-build/kernel_c.o: src/kernel/kernel.c .force-rebuild
-	x86_64-elf-gcc -ffreestanding -mno-red-zone -m64 -c -mcmodel=kernel src/kernel/kernel.c -o build/kernel_c.o
+build/%_c.o: src/kernel/%.c .force-rebuild
+	x86_64-elf-gcc $(KERNEL_CFLAGS) -c $< -o $@
 
-build/keyboard_c.o: src/kernel/keyboard.c .force-rebuild
-	x86_64-elf-gcc -ffreestanding -mno-red-zone -m64 -c -mcmodel=kernel src/kernel/keyboard.c -o build/keyboard_c.o
-
-build/timer_c.o: src/kernel/timer.c .force-rebuild
-	x86_64-elf-gcc -ffreestanding -mno-red-zone -m64 -c -mcmodel=kernel src/kernel/timer.c -o build/timer_c.o
-
-build/kernel.elf: build/kernel.o build/kernel_c.o build/keyboard_c.o build/timer_c.o linker.ld
-	x86_64-elf-ld -T linker.ld -o build/kernel.elf build/kernel.o build/kernel_c.o build/keyboard_c.o build/timer_c.o
+build/kernel.elf: $(KERNEL_OBJS) linker.ld
+	x86_64-elf-ld -T linker.ld -o $@ $(KERNEL_OBJS)
 
 build/kernel.bin: build/kernel.elf
-	x86_64-elf-objcopy -O binary build/kernel.elf build/kernel.bin
+	x86_64-elf-objcopy -O binary $< $@
 
 
 

@@ -2,6 +2,9 @@ BITS 64
 
 extern kernel_main
 
+extern KERNEL_virtualBase;
+extern KERNEL_virtualAddr;
+
 section .text
 
 %include "src/kernel/idt.asm"
@@ -51,8 +54,13 @@ global set_text_colour
 
 Kernel_entrypoint:
 ; On entry, rdi and rsi contain memory information collection from stage2
+; rcx is the number of sectors that the kernel takes up
     push rdi    ; pushing them to the stack here so they are ready as inputs for kernel_main
     push rsi    ; without worrying about the registers being overwritten
+    push rdx
+
+    mov qword [KERNEL_virtualAddr], KERNEL_VIRT_ADDR
+    mov qword [KERNEL_virtualBase], KERNEL_VIRT_BASE
 
     cli
 
@@ -80,6 +88,7 @@ Kernel_entrypoint:
     call print
     call newline
 
+    pop rdx
     pop rsi
     pop rdi
     and rsp, -16
