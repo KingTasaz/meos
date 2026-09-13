@@ -425,6 +425,8 @@ uint64_t unmap_page(uint64_t virtualAddress)
 
     pt[pt_index] = 0ULL;
     asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");
+
+    return old_address;
 }
 
 
