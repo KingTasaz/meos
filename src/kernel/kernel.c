@@ -143,8 +143,23 @@ void printf(const char* __restrict__ format, ...)
 
 
 // MARK: Failures
+bool_t faultHandled = true;
+
 void VGA_KernelFaultEntry(void)
 {
+    if (!faultHandled)
+    {
+        newline();
+        newline();
+        printf("During the handling of that error, another error occured:\n");
+        newline();
+        newline();
+        return;
+    }
+
+
+    faultHandled = false;
+
     hexOutputIsColoured = false;
     numOutputIsColoured = false;
     newline();
@@ -160,6 +175,236 @@ void VGA_KernelFaultExit(void)
 {
     newline();
     printf("==============================================\n");
+
+    faultHandled = true;
+}
+
+
+void faultHandler_divideError(PageFaultFrame* frame)        // 0x00 (0)
+{
+    VGA_KernelFaultEntry();
+
+    printf("DIVIDE ERROR (#DE)\n");
+    printf("Attempted to perform an illegal division operation\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+void __forcefail_diverror(void) { volatile uint64_t x = 0x00; uint64_t y = 0xFF / x; }
+
+
+void faultHandler_debug(PageFaultFrame* frame)        // 0x01 (1)
+{
+    VGA_KernelFaultEntry();
+
+    printf("DEBUG EXCEPTION (#DB)\n");
+    printf("If you managed to trigger this then please tell me how\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_nmi(PageFaultFrame* frame)        // 0x02 (2)
+{
+    VGA_KernelFaultEntry();
+
+    printf("NMI (NMI)\n");
+    printf("Nonmaskable External Interrupt\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_breakpoint(PageFaultFrame* frame)        // 0x03 (3)
+{
+    VGA_KernelFaultEntry();
+
+    printf("BREAKPOINT (#BP)\n");
+    printf("int3\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+void __forcefail_breakpoint(void) { asm volatile ("int3"); }
+
+void faultHandler_overflow(PageFaultFrame* frame)        // 0x04 (4)
+{
+    VGA_KernelFaultEntry();
+
+    printf("OVERFLOW (#OF)\n");
+    printf("into\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_bound(PageFaultFrame* frame)        // 0x05 (5)
+{
+    VGA_KernelFaultEntry();
+
+    printf("BOUND RANGE EXCEEDED (#BR)\n");
+    printf("bound\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_opcode(PageFaultFrame* frame)        // 0x06 (6)
+{
+    VGA_KernelFaultEntry();
+
+    printf("OPCODE (#UD)\n");
+    printf("Attempted to call Undefined or Reserved opcode\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_nomath(PageFaultFrame* frame)        // 0x07 (7)
+{
+    VGA_KernelFaultEntry();
+
+    printf("DEVICE NOT AVAILABLE (#NM)\n");
+    printf("No math Coprocessor (lowkey just quit atp)\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_doublefault(PageFaultFrame* frame)        // 0x08 (8)
+{
+    VGA_KernelFaultEntry();
+
+    printf("DOUBLE FAULT (#DF)\n");
+    printf("Unable to handle fault\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_overrun(PageFaultFrame* frame)        // 0x09 (9)
+{
+    VGA_KernelFaultEntry();
+
+    printf("SEGMENT OVERRUN ()\n");
+    printf("Coprocessor Segment Overrun (via floating point instructions)\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:       **%x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_tss(PageFaultFrame* frame)        // 0x0A (10)
+{
+    VGA_KernelFaultEntry();
+
+    printf("INVALID TSS (#TS)\n");
+    printf("Invalid Task Switch or TSS Access\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:         %x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_noseg(PageFaultFrame* frame)        // 0x0B (11)
+{
+    VGA_KernelFaultEntry();
+
+    printf("SEGMENT NOT PRESENT (#NP)\n");
+    printf("Segment not present while accessing segment registers/systems\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:         %x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_stackseg(PageFaultFrame* frame)        // 0x0C (12)
+{
+    VGA_KernelFaultEntry();
+
+    printf("STACK SEGMENT (#SS)\n");
+    printf("Segment Fault during Stack Operation\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:         %x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
+
+void faultHandler_general(PageFaultFrame* frame)        // 0x0D (13)
+{
+    VGA_KernelFaultEntry();
+
+    printf("GENERAL PROTECTION FAULT (#DB)\n");
+    printf("Illegal memory operations coming to your location!\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:         %x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
 }
 
 
@@ -170,7 +415,7 @@ static const char* const pagefault_errorcodes[] = {
     "Reserved",
     "Fetch"
 };
-void faultHandler_pagefault(PageFaultFrame* frame)
+void faultHandler_pagefault(PageFaultFrame* frame)      // 0x0E (14)
 { 
 
     uint64_t cr2;
@@ -200,7 +445,25 @@ void faultHandler_pagefault(PageFaultFrame* frame)
 }
 void __forcefail_pagefault(void) { *(volatile uint64_t*)0xDEADBEEF = 123; }
 
+// 0x0F is intel reserved
 
+void faultHandler_unhandledfault(PageFaultFrame* frame)
+{
+    VGA_KernelFaultEntry();
+
+    printf("UNHANDLED FAULT (#XX)\n");
+    printf("An error that I thought would never happen actually happened\n");
+    printf("This fault was not accounted for so good\n");
+    printf("luck figuring out what caused it  ;)\n");
+
+    newline();
+    printf("RIP:                %x\n", frame->rip);
+    printf("Error Code:         %x\n", frame->error_code);
+    printf("CS:                 %x\n", frame->cs);
+    printf("RFLAGS:             %x\n", frame->rflags);
+
+    VGA_KernelFaultExit();
+}
 
 
 
@@ -259,8 +522,8 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     kfree(b);
     kfree(c);
 
-    
 
+    __forcefail_diverror();
 
     printf("\nBegin typing...\n>> ");
     while (1) {

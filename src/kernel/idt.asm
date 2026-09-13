@@ -5,7 +5,7 @@ extern ticks
 
 align 16
 idt:
-    times 16*64 db 0
+    times 16*256 db 0
 idt_end:
 
 
@@ -43,47 +43,89 @@ set_idt_entry:
 init_idt:
     ; -- Fatal --
     mov rdi, 0
-    mov rsi, divide_by_zero
+    mov rsi, fdivide_by_zero
     call set_idt_entry
 
     mov rdi, 1
-    mov rsi, generic_error
+    mov rsi, fdebug
     call set_idt_entry
+
     mov rdi, 2
+    mov rsi, fnmi
     call set_idt_entry
 
     mov rdi, 3
-    mov rsi, breakpoint
+    mov rsi, fbreakpoint
     call set_idt_entry
 
     mov rdi, 4
-    mov rsi, generic_error
+    mov rsi, foverflow
     call set_idt_entry
+
     mov rdi, 5
+    mov rsi, fbound
     call set_idt_entry
 
     mov rdi, 6
-    mov rsi, invalid_opcode
+    mov rsi, fopcode
     call set_idt_entry
 
     mov rdi, 7
-    mov rsi, generic_error
+    mov rsi, fnomath
     call set_idt_entry
+
     mov rdi, 8
+    mov rsi, fdouble
     call set_idt_entry
+
     mov rdi, 9
+    mov rsi, foverrun
     call set_idt_entry
+
     mov rdi, 10
+    mov rsi, ftss
     call set_idt_entry
+
     mov rdi, 11
+    mov rsi, fnoseg
     call set_idt_entry
+
     mov rdi, 12
+    mov rsi, fstackseg
     call set_idt_entry
+
     mov rdi, 13
+    mov rsi, fgeneral
     call set_idt_entry
 
     mov rdi, 14
-    mov rsi, pagefault
+    mov rsi, fpagefault
+    call set_idt_entry
+
+    ;; skip 15 (intel reserved)
+
+    mov rdi, 16
+    mov rsi, funhandle_noerrcode
+    call set_idt_entry
+
+    mov rdi, 17
+    mov rsi, funhandle
+    call set_idt_entry
+
+    mov rdi, 18
+    mov rsi, funhandle_noerrcode
+    call set_idt_entry
+
+    mov rdi, 19
+    mov rsi, funhandle_noerrcode
+    call set_idt_entry
+
+    mov rdi, 20
+    mov rsi, funhandle_noerrcode
+    call set_idt_entry
+
+    mov rdi, 21
+    mov rsi, funhandle
     call set_idt_entry
 
     ; -- Keyboard --
@@ -107,85 +149,159 @@ init_idt:
 
 ; MARK: Callbacks
 ; ----- Handlers -----
-intrp_prep:
-    call newline
-    mov bl, byte [col_error]
-    mov byte [text_col], bl
-    lea rdi, [rel str_intrp]
-    movzx rsi, word [str_intrp_len]
-    call print
-    call newline
-    call newline
-    ret
-
-
-errstr_divzero db `#DE (0)\nAttempted to divide by zero >:(`
-errstr_divzero_len dw $-errstr_divzero
-divide_by_zero:
+extern faultHandler_divideError
+fdivide_by_zero:                         ;; 0x00
     cli
-    
-    call intrp_prep
-
-    lea rdi, [rel errstr_divzero]
-    movzx rsi, word [errstr_divzero_len]
-    call print
-
-    jmp HALT
-Forcefail_div_zero:
-    xor rdx, rdx
-    mov rax, 123
-    div rdx
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_divideError
     jmp HALT
 
 
-errstr_generic db `#?? (?)\nAn unknown error has occured`
-errstr_generic_len dw $-errstr_generic
-generic_error:
+extern faultHandler_debug
+fdebug:                         ;; 0x01
     cli
-    call intrp_prep
-    lea rdi, [rel errstr_generic]
-    movzx rsi, word [errstr_generic_len]
-    call print
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_debug
     jmp HALT
 
 
-errstr_invop db `#UD (6)\nInvalid Opcode`
-errstr_invop_len dw $-errstr_invop
-invalid_opcode:
+extern faultHandler_nmi
+fnmi:                         ;; 0x02
     cli
-    call intrp_prep
-    lea rdi, [rel errstr_invop]
-    movzx rsi, word [errstr_invop_len]
-    call print
-    jmp HALT
-Forcefail_invop:
-    ud2
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_nmi
     jmp HALT
 
 
-errstr_breakpoint db `#BP (3)\nBreakpoint`
-errstr_breakpoint_len dw $-errstr_breakpoint
-breakpoint:
+extern faultHandler_breakpoint
+fbreakpoint:                         ;; 0x03
     cli
-    call intrp_prep
-    lea rdi, [rel errstr_breakpoint]
-    movzx rsi, word [errstr_breakpoint_len]
-    call print
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_breakpoint
     jmp HALT
-Forcefail_breakpoint:
-    int3
+
+
+extern faultHandler_overflow
+foverflow:                         ;; 0x04
+    cli
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_overflow
+    jmp HALT
+
+
+extern faultHandler_bound
+fbound:                         ;; 0x05
+    cli
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_bound
+    jmp HALT
+
+
+extern faultHandler_opcode
+fopcode:                         ;; 0x06
+    cli
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_opcode
+    jmp HALT
+
+
+extern faultHandler_nomath
+fnomath:                         ;; 0x07
+    cli
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_nomath
+    jmp HALT
+
+
+extern faultHandler_doublefault
+fdouble:                         ;; 0x08
+    cli
+    mov rdi, rsp
+    call faultHandler_doublefault
+    jmp HALT
+
+
+extern faultHandler_overrun
+foverrun:                         ;; 0x09
+    cli
+    xor rax, rax
+    push rax
+    mov rdi, rsp
+    call faultHandler_overrun
+    jmp HALT
+
+
+extern faultHandler_tss
+ftss:                         ;; 0x0A
+    cli
+    mov rdi, rsp
+    call faultHandler_tss
+    jmp HALT
+
+
+extern faultHandler_noseg
+fnoseg:                         ;; 0x0B
+    cli
+    mov rdi, rsp
+    call faultHandler_noseg
+    jmp HALT
+
+
+extern faultHandler_stackseg
+fstackseg:                         ;; 0x0C
+    cli
+    mov rdi, rsp
+    call faultHandler_stackseg
+    jmp HALT
+
+
+extern faultHandler_general
+fgeneral:                         ;; 0x0D
+    cli
+    mov rdi, rsp
+    call faultHandler_general
     jmp HALT
 
 
 extern faultHandler_pagefault
-pagefault:
+fpagefault:                              ;; 0x0E
     cli
-    ; CPU pushes RIP, CS, RFLAGS, error code
     mov rdi, rsp
     call faultHandler_pagefault
     jmp HALT
 
 
+extern faultHandler_unhandledfault
+funhandle_noerrcode:
+    xor rax, rax
+    push rax
+funhandle:
+    cli
+    mov rdi, rsp
+    call faultHandler_unhandledfault
+    jmp HALT
+
+
+
+
+
+; ----- PIC interrupts -----
 PIC_RTC:    ; timer
     inc qword [ticks]
     mov al, 0x20
