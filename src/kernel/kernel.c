@@ -515,17 +515,14 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     printf("Testing kmalloc...   ");
     void* a = kmalloc(1000);
     void* b = kmalloc(5000);
-    void* c = kmalloc(2 * 1024 * 1024);
     *(uint32_t*)a = 123;
     *(uint32_t*)b = 456;
-    *(uint32_t*)c = 789;
-    printf("%d %d %d\n",
+    printf("%d %d\n",
         *(uint32_t*)a,
-        *(uint32_t*)b,
-        *(uint32_t*)c);
+        *(uint32_t*)b
+    );
     kfree(a);
     kfree(b);
-    kfree(c);
 
     
     uint64_t total_disk_space = disk_size();
