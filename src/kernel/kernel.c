@@ -3,6 +3,7 @@
 #include "keyboard.h"
 #include "scheduler.h"
 #include "memory.h"
+#include "disk.h"
 
 // MARK: Data
 uint64_t KERNEL_virtualBase;
@@ -526,16 +527,16 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     kfree(b);
     kfree(c);
 
-
+    
+    uint64_t total_disk_space = disk_size();
+    uint64_t tds_kb = total_disk_space / 1024;
+    uint64_t tds_mb = total_disk_space / 1024 / 1024;
+    printf("Disk Space: %d Bytes (=%d KiB) (=%d MiB)\n", total_disk_space, tds_kb, tds_mb);
 
 
     printf("\nKernel Boot Completed\n");
     
-    scheduler_init();
-
-    while (1) {
-        printf("\nticks: %d", getticks());
-    }
+    //scheduler_init();
 
     halt();
 }

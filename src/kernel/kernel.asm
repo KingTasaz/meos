@@ -11,6 +11,7 @@ extern bss_end
 section .text
 
 %include "src/kernel/idt.asm"
+%include "src/kernel/disk.asm"
 
 ; MARK: Constants
 
