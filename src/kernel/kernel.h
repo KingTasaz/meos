@@ -44,5 +44,6 @@ extern void set_text_colour(byte colour);
 
 extern uint64_t KERNEL_virtualBase;
 extern uint64_t KERNEL_virtualAddr;
+extern bool_t isPanic;
 
 #endif

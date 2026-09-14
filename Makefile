@@ -9,8 +9,8 @@ KERNEL_CFLAGS := -ffreestanding -mno-red-zone -m64 -mcmodel=kernel
 KERNEL_C_OBJS := \
 	build/kernel_c.o \
 	build/keyboard_c.o \
-	build/timer_c.o \
-	build/memory_c.o
+	build/memory_c.o \
+	build/scheduler_c.o
 
 KERNEL_OBJS := \
 	build/kernel.o \
@@ -23,7 +23,7 @@ build/%_c.o: src/kernel/%.c .force-rebuild
 	x86_64-elf-gcc $(KERNEL_CFLAGS) -c $< -o $@
 
 build/kernel.elf: $(KERNEL_OBJS) linker.ld
-	x86_64-elf-ld -T linker.ld -o $@ $(KERNEL_OBJS)
+	x86_64-elf-ld -T linker.ld -o $@ $(KERNEL_OBJS) -g
 
 build/kernel.bin: build/kernel.elf
 	x86_64-elf-objcopy -O binary $< $@

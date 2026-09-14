@@ -3,9 +3,13 @@
 
 #include "types.h"
 
+#define PAGE_SIZE 4096  // 4kb
+
 #define PAGE_PRESENT    (1 << 0)   // Bit 0 => Page present
 #define PAGE_WRITE      (1 << 1)   // Bit 1 => Page writable
 #define PAGE_LARGE_SIZE (1 << 7)   // Bit 7 => 2MB page size, ignore PT
+
+#define PML4_VIRTUAL (KERNEL_virtualBase + 0xB000)
 
 typedef struct memstat_t {
     uint64_t total;

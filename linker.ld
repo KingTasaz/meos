@@ -18,8 +18,11 @@ SECTIONS
         *(.data*)
     }
 
-    .bss : AT(0x00090000 + (ADDR(.bss) - 0xFFFFFFFF80090000))
+    .bss : AT(0x00090000 + (ADDR(.bss) - 0xFFFFFFFF80000000))
     {
+        bss_start = .;
         *(.bss*)
+        *(COMMON)
+        bss_end = .;
     }
 }

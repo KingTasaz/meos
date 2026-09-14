@@ -1,7 +1,7 @@
 #include "kernel.h"
 #include "types.h"
 #include "keyboard.h"
-#include "timer.h"
+#include "scheduler.h"
 #include "memory.h"
 
 // MARK: Data
@@ -18,6 +18,8 @@ byte col_cyan = 0x0B;
 
 bool_t hexOutputIsColoured = true;
 bool_t numOutputIsColoured = true;
+
+bool_t isPanic = false;
 
 
 void halt(void)
@@ -147,6 +149,8 @@ bool_t faultHandled = true;
 
 void VGA_KernelFaultEntry(void)
 {
+    isPanic = true;
+
     if (!faultHandled)
     {
         newline();
@@ -425,7 +429,7 @@ void faultHandler_pagefault(PageFaultFrame* frame)      // 0x0E (14)
     
     printf("PAGE FAULT (#PF)\n");
     printf("Access violation at memory address %x\n", cr2);
-    if (!frame->error_code) { printf("Did you attempt to free a null pointer?\n"); }
+    if (!frame->error_code) { printf("Did you attempt to use a null pointer?\n"); }
     newline();
     printf("RIP:                %x\n", frame->rip);
 
@@ -523,11 +527,14 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     kfree(c);
 
 
-    __forcefail_diverror();
 
-    printf("\nBegin typing...\n>> ");
+
+    printf("\nKernel Boot Completed\n");
+    
+    scheduler_init();
+
     while (1) {
-        putc(getchar());
+        printf("\nticks: %d", getticks());
     }
 
     halt();

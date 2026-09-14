@@ -3,13 +3,9 @@
 #include "kernel.h"
 
 
-#define PAGE_SIZE 4096  // 4kb
 #define BITMAP_PHYSICAL 0x100000    // start searching here for bitmap space
 // 0xFFFFFFFF80100000
 
-#define PML4_VIRTUAL (KERNEL_virtualBase + 0xB000)
-//#define PDPT_VIRTUAL (KERNEL_virtualBase + 0xC000)
-//#define PD_VIRTUAL (KERNEL_virtualBase + 0xD000)
 
 MemoryMapEntry* memoryMaps;
 uint64_t mapCount;
@@ -24,7 +20,8 @@ uint64_t bitmapSize;
 uint64_t memusgtrckr_kernel_reserved = 0;
 uint64_t memusgtrckr_allocated = 0;
 
-static const uint64_t heap_start = 0x40000000;
+//                                 0xFFFFFFFF90000000
+static const uint64_t heap_start = 0xF40000000;
 static uint64_t heap_current = heap_start;
 
 void bitmap_set(uint64_t page)
@@ -239,6 +236,8 @@ uint64_t alloc_page(void)
         }
     }
 
+    uint8_t* x = 0;
+    *x = 1;
     return 0;
 }
 
@@ -293,7 +292,7 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
         pdpt = (uint64_t*)(KERNEL_virtualBase + (pml4_entry & ~0xFFFULL));
     }
 
-    if (!pdpt)
+    if (!pdpt || (uint64_t)pdpt == KERNEL_virtualBase)
         _map_page_failure();
 
     const uint64_t pdpt_entry = pdpt[pdpt_index];
@@ -308,7 +307,7 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
         pd = (uint64_t*)(KERNEL_virtualBase + (pdpt_entry & ~0xFFFULL));
     }
 
-    if (!pd)
+    if (!pd || (uint64_t)pd == KERNEL_virtualBase)
         _map_page_failure();
 
     const uint64_t pd_entry = pd[pd_index];
@@ -343,7 +342,7 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
     
     pt[pt_index] = physicalAddress | flags | PAGE_PRESENT;
 
-    if (!isNewPT) {
+    if (1) {
         asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");
     }
 }
@@ -421,7 +420,6 @@ uint64_t unmap_page(uint64_t virtualAddress)
         pt = (uint64_t*)(KERNEL_virtualBase + (pd_entry & ~0xFFFULL));
 
     uint64_t old_address = pt[pt_index] & ~PAGE_WRITE & ~PAGE_PRESENT;
-    free_page(old_address);
 
     pt[pt_index] = 0ULL;
     asm volatile ("invlpg (%0)" :: "r"(virtualAddress) : "memory");

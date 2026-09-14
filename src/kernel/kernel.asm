@@ -5,6 +5,9 @@ extern kernel_main
 extern KERNEL_virtualBase;
 extern KERNEL_virtualAddr;
 
+extern bss_start
+extern bss_end
+
 section .text
 
 %include "src/kernel/idt.asm"
@@ -294,6 +297,10 @@ set_text_colour:
     mov [text_col], dil
     ret
 
+
+global test_task2
+test_task2:
+    cli
 
 HALT:
     .halt: hlt
