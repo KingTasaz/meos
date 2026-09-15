@@ -422,6 +422,7 @@ static const char* const pagefault_errorcodes[] = {
 };
 void faultHandler_pagefault(PageFaultFrame* frame)      // 0x0E (14)
 { 
+    //halt();
 
     uint64_t cr2;
     asm volatile ("mov %%cr2, %0" : "=r"(cr2));
@@ -550,18 +551,29 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 }
 
 
-bool_t strncmp(char* a, char* b, uint64_t max)
+bool_t strncmp(const char* a, const char* b, uint64_t max)
 {
     uint64_t p = 0;
-
-    while (*a && *b)
-    {
+    while (p < max && a[p] && b[p]) {
         if (a[p] != b[p])
-            return p;
-
-        if (++p >= max)
-            break;
+            return 1;
+        p++;
     }
 
+    // if one string ended before the other then theyre not equal
+    if (p < max && (a[p] || b[p]))
+        return 1;
+
     return 0;
+}
+
+
+void strncpy(char* dst, char* src, uint64_t max)
+{
+    uint64_t p = 0;
+    while (p < max - 1 && src[p]) {
+        dst[p] = src[p];
+        p++;
+    }
+    dst[p] = '\0';
 }

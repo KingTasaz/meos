@@ -22,9 +22,10 @@ void halt(void);
 void printf(const char* __restrict__ format, ...);
 
 // Compare two strings  
-// Returns 0 if they are the same, otherwise returns the index of the difference  
-// Eventually i will move this to a dedicated string libarry
-bool_t strncmp(char* a, char* b, uint64_t max);
+// Returns 0 if they are the same, otherwise returns 1
+// Eventually i will move this to a dedicated string libary
+bool_t strncmp(const char* a, const char* b, uint64_t max);
+void strncpy(char* dst, char* src, uint64_t max);
 
 /*
 Assembly Function Calling

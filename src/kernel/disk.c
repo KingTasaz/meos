@@ -32,7 +32,7 @@ filesystem_superblock_t* fileRoot = (filesystem_superblock_t*)fileRootBuffer;
 uint8_t* bitmap;
 inode_t* rootdir;
 
-bool_t _immediatelySaveRootOnFileCreation = true;
+bool_t _immediatelySaveRootOnFileAction = true;
 
 #define INODE_MAX 256
 
@@ -217,6 +217,37 @@ bool_t write_disk(uint64_t sector, uint8_t sectors, void* data)
 }
 
 
+void create_root_directories(void)
+{
+    /*
+    | - / (root)
+    | - -> bin/             (system binaries/programs)
+    | - -> usr/             (user data)
+    | - - | -> Desktop      (home page)
+    | - - | -> Documents    (user's files)
+    | - - | -> Downloads    (default path for downloaded files)
+    | - - | -> bin          (user binaries/programs)
+    
+    */
+
+
+    inode_create("root");
+    inode_setFlag(rootdir, INODE_FLAG_FOLDER, true);
+
+    inode_t* bin = create_new_file("/", "bin", NULL);
+    inode_setFlag(bin, INODE_FLAG_FOLDER, true);
+
+    inode_t* usr = create_new_file("/", "usr", NULL);
+    inode_setFlag(usr, INODE_FLAG_FOLDER, true);
+        create_new_file_with_flags("", "Desktop", usr, INODE_FLAG_FOLDER);
+        create_new_file_with_flags("", "Documents", usr, INODE_FLAG_FOLDER);
+        create_new_file_with_flags("", "Downloads", usr, INODE_FLAG_FOLDER);
+        create_new_file_with_flags("", "bin", usr, INODE_FLAG_FOLDER);
+
+    //inode_t* f1 = create_new_file("/", "f1", NULL);
+}
+
+
 void disk_init(void)
 {
     printf("\nInitializing Disk...\n");
@@ -273,10 +304,9 @@ void disk_init(void)
         memset((char*)rootdir, 0x00, fileRoot->inode_max * sizeof(inode_t));
 
         printf("Creating Root Directory...\n");
-        _immediatelySaveRootOnFileCreation = false;
-        create_new_file("/", "test");
-        _immediatelySaveRootOnFileCreation = true;
-
+        _immediatelySaveRootOnFileAction = false;
+        create_root_directories();
+        _immediatelySaveRootOnFileAction = true;
         inode_saveRoot();
     } else {
         read_disk(fileRoot->bitmap_start, fileRoot->bitmap_sectors, bitmap);
@@ -289,64 +319,77 @@ void disk_init(void)
     printf("- Bitmap 0-7: %x,  248-255: %x,  256-263: %x, 264-271: %x\n", bitmap[0], bitmap[31], bitmap[32], bitmap[33]);
     printf("- Data Start: %d\n\n", fileRoot->data_start);
 
-    printf("Root Directory (%d inodes):\n", fileRoot->inode_count);
-    for (uint64_t i = 0; i < fileRoot->inode_count; i++)
+    printf("Root Directory (%d inodes):\n", rootdir->modified);
+    for (uint64_t i = 0; i < rootdir->modified; i++)
     {
-        inode_t inode = rootdir[i];
-        printf("- inode: %s    %d bytes\n", inode.name, inode.size);
+        char name[INODE_MAX_NAMESZ] = {0};
+        inode_t* node = get_file_from_index(NULL, i, name);
+        printf("/%s         %d bytes | (%d) (%d)", name, node->size, node->index, node->modified);
+
+        if (inode_getFlags(node, INODE_FLAG_FOLDER))
+        {
+            for (uint64_t j = 0; j < node->modified; j++)
+            {
+                char name2[INODE_MAX_NAMESZ] = {0};
+                inode_t* node2 = get_file_from_index(node, j, name2);
+                newline();
+                printf("/%s/%s         %d bytes", name, name2, node2->size);
+            }
+        }
+
+        newline();
     }
+    newline();
 }
 
 
 
 // MARK: INODES
-void inode_saveRoot()
+void inode_saveRoot(void)
 {
-    bool_t result = write_disk(fileRoot->inode_start, (uint8_t)fileRoot->inode_sectors, (void*)rootdir);
+    // Save Inodes
+    uint8_t used_sectors = (fileRoot->inode_count * sizeof(inode_t) + sectorByteCount - 1) / sectorByteCount;
+    bool_t result = write_disk(fileRoot->inode_start, used_sectors, (void*)rootdir);
+
+    // Save fileroot
     write_disk(KERNEL_RESERVED_SECTORS, 1, fileRootBuffer);
 }
 
-void inode_loadRoot()
+void inode_loadRoot(void)
 {
     bool_t result = read_disk(fileRoot->inode_start, (uint8_t)fileRoot->inode_sectors, (void*)rootdir);
 }
 
 
-inode_t* inode_create(char* name)
+inode_handle_t* inode_create(char* name)
 {
     if (!name | !*name)
         return NULL;             // inodes must have a name
 
+    if (fileRoot->inode_count == fileRoot->inode_max)
+        return NULL;
 
-    inode_t* inode = kmalloc(sizeof(inode_t));
+    //printf("Creating new inode: %s\n", name);
 
+    inode_t* inode = &rootdir[fileRoot->inode_count++];
     memset((char*)inode, 0, sizeof(inode_t));
+    
+    inode_handle_t* handle = kmalloc(sizeof(inode_handle_t));
+    memset((char*)handle, 0, sizeof(inode_handle_t));
 
-    for (int c = 0; c < INODE_MAX_NAMESZ; c++)
+    handle->index = fileRoot->inode_count - 1;
+    inode->index = fileRoot->inode_count - 1;
+
+    for (int c = 0; c < INODE_MAX_NAMESZ - 1; c++)
     {
         if (!name[c])
             break;
 
-        inode->name[c] = name[c];
+        putc(name[c]);
+        handle->name[c] = name[c];
     }
 
-    return inode;
-}
-
-void inode_create_noalloc(inode_t* inode, char* name)
-{
-    if (!name | !*name || !inode)
-        return;             // inodes must have a name
-
-    memset((char*)inode, 0, sizeof(inode_t));
-
-    for (int c = 0; c < INODE_MAX_NAMESZ; c++)
-    {
-        if (!name[c])
-            break;
-
-        inode->name[c] = name[c];
-    }
+    return handle;
 }
 
 
@@ -356,49 +399,48 @@ void inode_setFlag(inode_t* inode, uint64_t flags, bool_t set)
         inode->flags |= flags;
     else
         inode->flags &= ~flags;
+
+    if (_immediatelySaveRootOnFileAction)
+        inode_saveRoot();
 }
 
 
 bool_t inode_read(inode_t* inode, uint64_t offset, uint64_t size, void* buffer)
 {
-    if ((offset < 0) || (offset + size > inode->size))
+    if (offset + size > inode->size)
         return 1;
 
     if (inode_getFlags(inode, INODE_FLAG_INDIR1 | INODE_FLAG_INDIR2 | INODE_FLAG_INDIR3))
         return 1;
 
-    uint64_t sectors = (size + sectorByteCount - 1) / sectorByteCount;
-
     uint64_t start_sector = offset / sectorByteCount;
     uint64_t first_sector_offset = offset % sectorByteCount;
 
-    uint64_t end_sector = start_sector + sectors - 1;
-    uint64_t end_sector_offset = size % sectorByteCount;
+    uint64_t end_offset = offset + size;
+    uint64_t end_sector = (end_offset - 1) / sectorByteCount;
 
     bool_t result = 0;
+    uint64_t buf_pos = 0;
 
-    for (uint64_t i = start_sector; i < start_sector + sectors; i++)
+    for (uint64_t i = start_sector; i <= end_sector; i++)
     {
         uint64_t sector = inode->direct[i];
 
-        uint64_t bufferWallLeft = 0;
-        uint64_t bufferWallRight = sectorByteCount;
+        uint64_t wallLeft  = (i == start_sector) ? first_sector_offset : 0;
+        uint64_t wallRight = (i == end_sector) ? (end_offset - i * sectorByteCount) : sectorByteCount;
+        uint64_t chunk = wallRight - wallLeft;
 
-        if (i == start_sector)
-            bufferWallLeft = first_sector_offset;
-
-        if (i == end_sector)
-            bufferWallRight = end_sector_offset;
-
-        if (bufferWallLeft || (bufferWallRight != sectorByteCount))
+        if (wallLeft || wallRight != sectorByteCount)
         {
             uint8_t readBuffer[sectorByteCount];
             result = read_disk(sector, 1, readBuffer);
-            for (uint64_t j = 0; j < bufferWallRight - bufferWallLeft; j++)
-                ((uint8_t*)buffer)[i * sectorByteCount + j] = readBuffer[j + bufferWallLeft];
+            for (uint64_t j = 0; j < chunk; j++)
+                ((uint8_t*)buffer)[buf_pos + j] = readBuffer[wallLeft + j];
         } else {
-            result = read_disk(sector, 1, &((uint8_t*)buffer)[i * sectorByteCount]);
+            result = read_disk(sector, 1, &((uint8_t*)buffer)[buf_pos]);
         }
+
+        buf_pos += chunk;
 
         if (result)
             break;
@@ -410,7 +452,7 @@ bool_t inode_read(inode_t* inode, uint64_t offset, uint64_t size, void* buffer)
 
 bool_t inode_write(inode_t* inode, uint64_t offset, uint64_t size, void* data)
 {
-    if ((offset < 0) || (offset + size > INODE_MAXSIZE_INDIR0))
+    if (offset + size > INODE_MAXSIZE_INDIR0)
         return 1;
 
     if (inode_getFlags(inode, INODE_FLAG_INDIR1 | INODE_FLAG_INDIR2 | INODE_FLAG_INDIR3))
@@ -419,44 +461,39 @@ bool_t inode_write(inode_t* inode, uint64_t offset, uint64_t size, void* data)
     if (inode_getFlags(inode, INODE_FLAG_ISOPEN))
         return 1;
 
-    uint64_t sectors = (size + sectorByteCount - 1) / sectorByteCount;
-
     uint64_t start_sector = offset / sectorByteCount;
     uint64_t first_sector_offset = offset % sectorByteCount;
 
-    uint64_t end_sector = start_sector + sectors - 1;
-    uint64_t end_sector_offset = size % sectorByteCount;
+    uint64_t end_offset = offset + size;
+    uint64_t end_sector = (end_offset - 1) / sectorByteCount;
 
     bool_t result = 0;
+    uint64_t buf_pos = 0;
 
-    for (uint64_t i = start_sector; i < start_sector + sectors; i++)
+    for (uint64_t i = start_sector; i <= end_sector; i++)
     {
         uint64_t sector = inode->direct[i];
-
         if (!sector) {
             sector = alloc_sector();
             inode->direct[i] = sector;
         }
 
-        uint64_t bufferWallLeft = 0;
-        uint64_t bufferWallRight = sectorByteCount;
+        uint64_t wallLeft  = (i == start_sector) ? first_sector_offset : 0;
+        uint64_t wallRight = (i == end_sector) ? (end_offset - i * sectorByteCount) : sectorByteCount;
+        uint64_t chunk = wallRight - wallLeft;
 
-        if (i == start_sector)
-            bufferWallLeft = first_sector_offset;
-
-        if (i == end_sector)
-            bufferWallRight = end_sector_offset;
-
-        if (bufferWallLeft || (bufferWallRight != sectorByteCount))
+        if (wallLeft || wallRight != sectorByteCount)
         {
             uint8_t writeBuffer[sectorByteCount];
             result = read_disk(sector, 1, writeBuffer);
-            for (uint64_t j = 0; j < bufferWallRight - bufferWallLeft; j++)
-                writeBuffer[j + bufferWallLeft] = ((uint8_t*)data)[i * sectorByteCount + j];
+            for (uint64_t j = 0; j < chunk; j++)
+                writeBuffer[wallLeft + j] = ((uint8_t*)data)[buf_pos + j];
             result |= write_disk(sector, 1, writeBuffer);
         } else {
-            result = write_disk(sector, 1, &((uint8_t*)data)[i * sectorByteCount]);
+            result = write_disk(sector, 1, &((uint8_t*)data)[buf_pos]);
         }
+
+        buf_pos += chunk;
 
         if (result)
             break;
@@ -465,97 +502,134 @@ bool_t inode_write(inode_t* inode, uint64_t offset, uint64_t size, void* data)
     if (!result && offset + size > inode->size)
         inode->size = offset + size;
 
-    inode_updateParent(inode);
+    if (_immediatelySaveRootOnFileAction)
+        inode_saveRoot();
 
     return result;
 }
 
 
-void inode_setParent(inode_t* inode, inode_t* parent)
+// MARK: FILES
+inode_t* create_new_file(char* path, char* name, inode_t* parent)
 {
-    if (!inode_getFlags(parent, INODE_FLAG_FOLDER))
-        return;
-
-    uint64_t parent_max_inodes = INODE_MAXSIZE_INDIR0 / sizeof(inode_t);
-    
-    if (parent->modified == parent_max_inodes)
-        return;
-
-    bool_t result = inode_write(parent, parent->modified++ * sizeof(inode_t), sizeof(inode_t), inode);
-
-    inode->parent = parent;
-
-    return;
-}
-
-
-void inode_updateParent(inode_t* inode)
-{
-    inode_t* parent = inode->parent;
+    //printf("Create file '%s' under %s (%d)\n", name, path, parent);
 
     if (!parent)
-        return;
+        parent = rootdir;
 
     if (!inode_getFlags(parent, INODE_FLAG_FOLDER))
-        return;
+        return NULL;
 
-    inode_t buffer[parent->modified];
-    bool_t result = inode_read(parent, 0, parent->size, buffer);
-    if (!result)
-        return;
+    if (*path == '/')
+        path++;
 
-    for (uint64_t i = 0; i < parent->modified; i++)
-    {
-        if (!strncmp(inode->name, &buffer[i].name[0], INODE_MAX_NAMESZ))
-        {
-            inode_write(parent, i * sizeof(inode_t), sizeof(inode_t), inode);
-            break;
-        }
+    char path0[INODE_MAX_NAMESZ] = {0};
+    int i = 0;
+    while (*path && *path != '/' && i < INODE_MAX_NAMESZ)
+        path0[i++] = *path++;
+
+    if (!path0[0]) {   // make inode in parent
+        inode_handle_t* new_inode_handle = inode_create(name);
+        inode_write(parent, parent->modified * sizeof(inode_handle_t), sizeof(inode_handle_t), new_inode_handle);
+        parent->modified++;
+        if (_immediatelySaveRootOnFileAction)
+            inode_saveRoot();
+        inode_t* new_inode = &rootdir[new_inode_handle->index];
+
+        if (inode_getFlags(parent, INODE_FLAG_READONLY))
+            inode_setFlag(new_inode, INODE_FLAG_READONLY, true);
+        if (inode_getFlags(parent, INODE_FLAG_RESTRICTED))
+            inode_setFlag(new_inode, INODE_FLAG_RESTRICTED, true);
+
+        kfree(new_inode_handle);
+        return new_inode;
     }
 
-    return;
-}
-
-
-// MARK: FILES
-inode_t* create_new_file_in_inode(inode_t* inode, char* relpath, char* name)
-{
+    // else: search parent for path0
+    //printf("searching for %s...\n", path0);
+    inode_handle_t children[parent->modified];
+    inode_read(parent, 0, parent->modified * sizeof(inode_handle_t), children);
+    for (uint64_t i = 0; i < parent->modified; i++)
+    {
+        //printf("%s, %s = %d\n", name, )
+        if (!strncmp(path0, children[i].name, INODE_MAX_NAMESZ))
+            return create_new_file(path, name, &rootdir[children[i].index]);
+    }
+    
     return NULL;
 }
 
 
-inode_t* create_new_file(char* path, char* name)
+static inline inode_t* create_new_file_with_flags(char* path, char* name, inode_t* parent, uint64_t flags)
 {
-    if (!path || !name || !*path || !*name)
-        return NULL;
+    inode_t* inode = create_new_file(path, name, parent);
 
-    if ((*path == '/') && (!*++path))       // creating file under root directory
-    {
-        if (fileRoot->inode_count == fileRoot->inode_max)
-            return NULL;
+    if (inode)
+        inode_setFlag(inode, flags, true);
 
-        inode_t* inode = &rootdir[fileRoot->inode_count++];
-        inode_create_noalloc(inode, name);
+    return inode;
+}
 
-        if (_immediatelySaveRootOnFileCreation)
-            inode_saveRoot();
 
-        return inode;
-    } // else: create file under a folder
+inode_t* get_file(inode_t* parent, char* path)
+{
+    if (*path == '/')
+        path++;
 
-    // search for next folder name
     char path0[INODE_MAX_NAMESZ] = {0};
     uint64_t i = 0;
-    while (*path && *path != '/')
+    while (*path && *path != '/' && i < INODE_MAX_NAMESZ)
         path0[i++] = *path++;
+
+    if (!path0[0])
+        return NULL;
+
+    if (!parent)
+        parent = rootdir;
+
+    if (!inode_getFlags(parent, INODE_FLAG_FOLDER))
+        return NULL;
+
+    // search in parent
+    inode_handle_t parent_inodes[parent->modified];
+    inode_read(parent, 0, parent->modified * sizeof(inode_handle_t), parent_inodes);
         
     // search for inode
-    for (uint64_t i = 0; i < fileRoot->inode_count; i++)
+    for (uint64_t i = 0; i < parent->modified; i++)
     {
-        if (!strncmp(path0, &rootdir[i].name[0], INODE_MAX_NAMESZ)) {
-            return create_new_file_in_inode(&rootdir[i], ++path, name);
+        if (!strncmp(path0, parent_inodes[i].name, INODE_MAX_NAMESZ)) {
+            if (*path == '/')
+                return get_file(&rootdir[parent_inodes[i].index], path);
+            else {
+                return &rootdir[parent_inodes[i].index];
+            }
         }
     }
 
-    return NULL;    // path not found
+    return NULL;
+}
+
+
+inode_t* get_file_from_index(inode_t* parent, uint64_t index, char* name_buffer)
+{
+    //printf("\nget index %d from %d\n", index, parent);
+
+    if (!parent)
+        parent = rootdir;
+
+    if (index > parent->modified)
+        return NULL;
+
+    if (!inode_getFlags(parent, INODE_FLAG_FOLDER))
+        return NULL;
+
+    inode_handle_t parent_inodes[parent->modified];
+    inode_read(parent, 0, parent->modified * sizeof(inode_handle_t), parent_inodes);
+
+    if (name_buffer)
+        strncpy(name_buffer, parent_inodes[index].name, INODE_MAX_NAMESZ);
+
+    //printf("inode: %d name: %s\n", &rootdir[parent_inodes[index].index], parent_inodes[index].name);
+
+    return &rootdir[parent_inodes[index].index];
 }
