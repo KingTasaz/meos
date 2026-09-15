@@ -24,12 +24,12 @@ uint64_t memusgtrckr_allocated = 0;
 static const uint64_t heap_start = 0xF40000000;
 static uint64_t heap_current = heap_start;
 
-void bitmap_set(uint64_t page)
+static inline void bitmap_set(uint64_t page)
 {
     page_bitmap[page / 8] |= (1 << (page % 8));
 }
 
-void bitmap_clear(uint64_t page)
+static inline void bitmap_clear(uint64_t page)
 {
     page_bitmap[page / 8] &= ~(1 << (page % 8));
 }

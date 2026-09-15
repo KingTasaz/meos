@@ -42,7 +42,7 @@ build/bootloader.bin: src/boot.asm build/kernel.bin .force-rebuild
 # --- Final Image ---
 build/os.img: build/bootloader.bin build/kernel.bin
 	powershell -NoProfile -Command "[IO.File]::WriteAllBytes('build/os.img', [IO.File]::ReadAllBytes('build/bootloader.bin') + [IO.File]::ReadAllBytes('build/kernel.bin'))"
-	qemu-img resize -f raw build/os.img 100M
+	qemu-img resize -f raw build/os.img 8M
 
 
 

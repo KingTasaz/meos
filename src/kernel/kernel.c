@@ -528,8 +528,19 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     uint64_t total_disk_space = disk_size();
     uint64_t tds_kb = total_disk_space / 1024;
     uint64_t tds_mb = total_disk_space / 1024 / 1024;
-    printf("Disk Space: %d Bytes (=%d KiB) (=%d MiB)\n", total_disk_space, tds_kb, tds_mb);
+    printf("Disk Space: %d Bytes (=%d KiB) (=%d MiB) (=%d sectors)\n", total_disk_space, tds_kb, tds_mb, total_disk_space / 512);
 
+    if (!total_disk_space) {
+        set_text_colour(col_red);
+        printf("Disk Failure.\n");
+        halt();
+    }
+
+    disk_init();
+
+    uint64_t test_sector = alloc_sector();
+    printf("test sector: %d\n", test_sector);
+    free_sector(test_sector);
 
     printf("\nKernel Boot Completed\n");
     
