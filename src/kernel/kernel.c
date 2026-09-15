@@ -548,3 +548,20 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 
     halt();
 }
+
+
+bool_t strncmp(char* a, char* b, uint64_t max)
+{
+    uint64_t p = 0;
+
+    while (*a && *b)
+    {
+        if (a[p] != b[p])
+            return p;
+
+        if (++p >= max)
+            break;
+    }
+
+    return 0;
+}

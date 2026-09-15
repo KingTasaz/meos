@@ -21,6 +21,11 @@ void halt(void);
 // Print a formatted string to VGA output
 void printf(const char* __restrict__ format, ...);
 
+// Compare two strings  
+// Returns 0 if they are the same, otherwise returns the index of the difference  
+// Eventually i will move this to a dedicated string libarry
+bool_t strncmp(char* a, char* b, uint64_t max);
+
 /*
 Assembly Function Calling
 integers/pointers are passed through the following registers in order:
