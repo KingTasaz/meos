@@ -1,0 +1,52 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+*default*        0x0000000000000000 0xffffffffffffffff
+
+Linker script and memory map
+
+                0x0000000000400000                . = 0x400000
+
+.text           0x0000000000400000       0x5d
+ *(.text*)
+ .text          0x0000000000400000       0x5d build/bin/meow.o
+                0x0000000000400000                _start
+
+.iplt           0x000000000040005d        0x0
+ .iplt          0x000000000040005d        0x0 build/bin/meow.o
+
+.data           0x000000000040005d        0x0
+ *(.data*)
+ .data          0x000000000040005d        0x0 build/bin/meow.o
+
+.got            0x0000000000400060        0x0
+ .got           0x0000000000400060        0x0 build/bin/meow.o
+
+.got.plt        0x0000000000400060        0x0
+ .got.plt       0x0000000000400060        0x0 build/bin/meow.o
+
+.igot.plt       0x0000000000400060        0x0
+ .igot.plt      0x0000000000400060        0x0 build/bin/meow.o
+
+.rodata
+ *(.rodata*)
+
+.eh_frame       0x0000000000400060       0x38
+ .eh_frame      0x0000000000400060       0x38 build/bin/meow.o
+
+.rela.dyn       0x0000000000400098        0x0
+ .rela.got      0x0000000000400098        0x0 build/bin/meow.o
+ .rela.iplt     0x0000000000400098        0x0 build/bin/meow.o
+
+.bss            0x0000000000400098        0x0
+ *(.bss*)
+ .bss           0x0000000000400098        0x0 build/bin/meow.o
+LOAD build/bin/meow.o
+OUTPUT(build/bin/meow.elf elf64-x86-64)
+
+.comment        0x0000000000000000       0x12
+ .comment       0x0000000000000000       0x12 build/bin/meow.o
+                                         0x13 (size before relaxing)

@@ -253,9 +253,9 @@ void create_embedded_files(void)
     for (int i = 0; i < sizeof(embedded_files)/sizeof(embedded_files[0]); i++)
     {
         embedded_file_t* f = &embedded_files[i];
-        uint64_t size = f->end - f->start;
+        uint64_t size = (f->end - f->start) * 8;
 
-        printf("Creating %s/%s... ", f->path, f->name);
+        printf("Creating %s/%s (%d bytes)... ", f->path, f->name, size);
         inode_t* file = create_new_file_with_flags(f->path, f->name, NULL, f->flags);
 
         bool_t result = inode_write(file, 0, size, f->start);
@@ -264,6 +264,8 @@ void create_embedded_files(void)
             printf("failed.\n");
         else
             printf("done.\n");
+
+        //halt();
     }
 }
 

@@ -1,7 +1,7 @@
 ENTRY(_start)
 SECTIONS
 {
-    . = 0x00400000;   /* user code is mapper here */
+    . = 0x00400000;   /* user code is mapped here */
     .text : { *(.text*) }
     .data : { *(.data*) }
     .rodata : { *(.rodata*) }

@@ -4,7 +4,13 @@
 #include "memory.h"
 #include "disk.h"
 #include "keyboard.h"
+#include "kapi.h"
 
+#define USER_LOAD_ADDR 0x00400000   // user.ld
+static kernel_api_t kapi = {
+    .putc = putc,
+    .printf = printf
+};
 
 void cd(char* dir);
 
@@ -24,6 +30,9 @@ const char* const art[] = {
 
 
 inode_t* cwd = 0;
+inode_t* bin_dir = 0;
+inode_t* usr_bin_dir = 0;
+
 char cwd_path[10][INODE_MAX_NAMESZ] = {0};
 uint64_t cwd_path_level = 0;
 uint64_t cwd_path_max = 10;
@@ -147,6 +156,46 @@ void mls(void)
     }
 }
 
+void launch(inode_t* file)
+{
+    if (!inode_getFlags(file, INODE_FLAG_EXECUTABLE)) {
+        printf("This file is not an executable!\n");
+        newline();
+        return;
+    }
+
+    //newline();
+
+    // allocate space for program
+    uint64_t pages = (file->size + PAGE_SIZE - 1) / PAGE_SIZE;
+    //printf("allocating (%d)...\n", pages);
+    for (uint64_t i = 0; i < pages; i++) {
+        uint64_t phys = alloc_page();   // assume success
+        //printf("page: %x\n", phys);
+        map_page(USER_LOAD_ADDR + i * PAGE_SIZE, phys, PAGE_WRITE);
+    }
+
+    // load program
+    //printf("loading %d bytes...\n", file->size);
+    char buffer[24] = {0};
+    bool_t result = inode_read(file, 0, file->size, (void*)USER_LOAD_ADDR);
+    //printf("load result: %d %x %x %x\n", result, buffer[0], buffer[1], buffer[2]);
+
+    // enter
+    //printf("launching...\n");
+    int (*entry)(kernel_api_t* api, char* args) = (int (*)(kernel_api_t* api, char* args))USER_LOAD_ADDR;
+    int return_code = entry(&kapi, NULL);
+   
+    // free memory
+    //printf("freeing...\n");
+    for (uint64_t i = 0; i < pages; i++) {
+        uint64_t phys = unmap_page(USER_LOAD_ADDR + i * PAGE_SIZE);
+        free_page(phys);
+    }
+        
+    printf("\nProgram exitted with exit code %x (%d)\n", return_code, return_code);
+}
+
 void execute(void)
 {
     newline();
@@ -193,8 +242,48 @@ void execute(void)
     }
 
     // search /bin
+    bool_t found = false;
+
+    if (!bin_dir)
+        bin_dir = get_file(NULL, "/bin");
+    if (bin_dir) {
+        inode_t* prog = get_file(bin_dir, command);
+        if (prog) {
+            launch(prog);
+            found = true;
+        }
+    } else {
+        printf("System Error: /bin not found!\n");
+    }
+
+    if (found)
+        return;
+
     // search /usr/bin
+    if (!usr_bin_dir)
+        usr_bin_dir = get_file(NULL, "/bin");
+    if (usr_bin_dir) {
+        inode_t* prog = get_file(usr_bin_dir, command);
+        if (prog) {
+            launch(prog);
+            found = true;
+        }
+    } else {
+        printf("System Error: /bin not found!\n");
+    }
+
+    if (found)
+        return;
+
     // search cwd
+    inode_t* prog = get_file(cwd, command);
+    if (prog) {
+        launch(prog);
+        found = true;
+    }
+
+    if (found)
+        return;
 
     printf("Command not found: %s\n", command);
     newline();
@@ -250,6 +339,9 @@ void prompt(void)
 void terminal_init(void)
 {
     clear_screen();
+
+    bin_dir = get_file(NULL, "/bin");
+    usr_bin_dir = get_file(NULL, "/usr/bin");
 
     newline();
     set_text_colour(col_cyan);

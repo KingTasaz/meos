@@ -15,7 +15,7 @@ typedef struct {
     const char name[INODE_MAX_NAMESZ];
     uint64_t* start;
     uint64_t* end;
-    uint64_t flags;       // e.g. INODE_FLAG_EXECUTABLE
+    uint64_t flags;
 } embedded_file_t;
 
 static embedded_file_t embedded_files[] = {

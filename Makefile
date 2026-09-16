@@ -52,7 +52,7 @@ build/bin/meow.o: src/kernel/bin/meow.c .force-rebuild | build/bin
 
 # Meow ELF
 build/bin/meow.elf: build/bin/meow.o src/kernel/bin/user.ld
-	x86_64-elf-ld -T src/kernel/bin/user.ld -o $@ build/bin/meow.o
+	x86_64-elf-ld -Map=program.map -T src/kernel/bin/user.ld -o $@ build/bin/meow.o
 
 # Meow Binary
 build/bin/meow.bin: build/bin/meow.elf
