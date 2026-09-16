@@ -1,0 +1,30 @@
+#ifndef EMBEDDED_H
+#define EMBEDDED_H
+
+#include "types.h"
+#include "disk.h"
+
+extern uint64_t _binary_meow_bin_start[];
+extern uint64_t _binary_meow_bin_end[];
+
+extern uint64_t _binary_cat_bmp_start[];
+extern uint64_t _binary_cat_bmp_end[];
+
+typedef struct {
+    const char* path;
+    const char name[INODE_MAX_NAMESZ];
+    uint64_t* start;
+    uint64_t* end;
+    uint64_t flags;       // e.g. INODE_FLAG_EXECUTABLE
+} embedded_file_t;
+
+static embedded_file_t embedded_files[] = {
+    { "bin", "meow",          _binary_meow_bin_start, _binary_meow_bin_end, INODE_FLAG_EXECUTABLE },
+    { "usr/Desktop", "cat.bmp", _binary_cat_bmp_start, _binary_cat_bmp_end, 0 },
+};
+
+
+
+
+
+#endif

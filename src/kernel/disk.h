@@ -78,7 +78,7 @@ void free_sector(uint64_t sector);
 
 void inode_saveRoot(void);
 void inode_loadRoot(void);
-inode_handle_t* inode_create(char* name);
+inode_handle_t* inode_create(const char* name);
 void inode_setFlag(inode_t* inode, uint64_t flags, bool_t set);
 static inline bool_t inode_getFlags(inode_t* inode, uint64_t flags) { return (inode->flags & flags) > 0; }
 bool_t inode_read(inode_t* inode, uint64_t offset, uint64_t size, void* buffer);
@@ -89,8 +89,8 @@ bool_t inode_write(inode_t* inode, uint64_t offset, uint64_t size, void* data);
 // This returns an `inode_t` pointer to within the filesystem's inode table
 //
 // In order to turn a file into a folder, set the INODE_FLAG_FOLDER flag immediately after creation
-inode_t* create_new_file(char* path, char* name, inode_t* parent);
-static inline inode_t* create_new_file_with_flags(char* path, char* name, inode_t* parent, uint64_t flags);
+inode_t* create_new_file(const char* path, const char* name, inode_t* parent);
+static inline inode_t* create_new_file_with_flags(const char* path, const char* name, inode_t* parent, uint64_t flags);
 
 // Get a handle to any file or folder from an absolute or relative path  
 inode_t* get_file(inode_t* parent, char* path);
@@ -105,5 +105,25 @@ extern void outb(uint8_t data, uint16_t pin);
 extern void outw(uint16_t data, uint16_t pin);
 extern uint16_t inw(uint16_t pin);
 extern uint8_t inb(uint16_t pin);
+
+
+
+// ELF Functionality
+typedef struct {
+    uint8_t  e_ident[16];
+    uint16_t e_type;
+    uint16_t e_machine;
+    uint32_t e_version;
+    uint64_t e_entry;
+    uint64_t e_phoff;
+    uint64_t e_shoff;
+    uint32_t e_flags;
+    uint16_t e_ehsize;
+    uint16_t e_phentsize;
+    uint16_t e_phnum;
+    uint16_t e_shentsize;
+    uint16_t e_shnum;
+    uint16_t e_shstrndx;
+} elf64_header_t;
 
 #endif

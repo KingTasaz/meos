@@ -36,8 +36,8 @@ pic_message dw 15
 db 'Configuring PIC'
 
 KERNEL_START_SECTOR equ (stage2_end-stage1_start)/512
-KERNEL_LOAD_ADDR equ 0x90000
-KERNEL_ENTRY equ 0xFFFFFFFF80090000
+KERNEL_LOAD_ADDR equ 0x10000
+KERNEL_ENTRY equ 0xFFFFFFFF80010000
 
 MEMORY_MAP equ 0x7000
 memory_map_count dw 0

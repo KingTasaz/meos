@@ -3,6 +3,7 @@
 #include "kernel.h"
 #include "types.h"
 #include "memory.h"
+#include "embedded.h"
 
 
 // Drive Communication
@@ -247,6 +248,19 @@ void create_root_directories(void)
     //inode_t* f1 = create_new_file("/", "f1", NULL);
 }
 
+void create_embedded_files(void)
+{
+    for (int i = 0; i < sizeof(embedded_files)/sizeof(embedded_files[0]); i++)
+    {
+        embedded_file_t* f = &embedded_files[i];
+        uint64_t size = f->end - f->start;
+
+        inode_t* file = create_new_file_with_flags(f->path, f->name, NULL, f->flags);
+
+        inode_write(file, 0, size, f->start);
+    }
+}
+
 
 void disk_init(void)
 {
@@ -306,6 +320,7 @@ void disk_init(void)
         printf("Creating Root Directory...\n");
         _immediatelySaveRootOnFileAction = false;
         create_root_directories();
+        create_embedded_files();
         _immediatelySaveRootOnFileAction = true;
         inode_saveRoot();
     } else {
@@ -361,7 +376,7 @@ void inode_loadRoot(void)
 }
 
 
-inode_handle_t* inode_create(char* name)
+inode_handle_t* inode_create(const char* name)
 {
     if (!name | !*name)
         return NULL;             // inodes must have a name
@@ -385,7 +400,6 @@ inode_handle_t* inode_create(char* name)
         if (!name[c])
             break;
 
-        putc(name[c]);
         handle->name[c] = name[c];
     }
 
@@ -510,7 +524,7 @@ bool_t inode_write(inode_t* inode, uint64_t offset, uint64_t size, void* data)
 
 
 // MARK: FILES
-inode_t* create_new_file(char* path, char* name, inode_t* parent)
+inode_t* create_new_file(const char* path, const char* name, inode_t* parent)
 {
     //printf("Create file '%s' under %s (%d)\n", name, path, parent);
 
@@ -560,7 +574,7 @@ inode_t* create_new_file(char* path, char* name, inode_t* parent)
 }
 
 
-static inline inode_t* create_new_file_with_flags(char* path, char* name, inode_t* parent, uint64_t flags)
+static inline inode_t* create_new_file_with_flags(const char* path, const char* name, inode_t* parent, uint64_t flags)
 {
     inode_t* inode = create_new_file(path, name, parent);
 

@@ -1,24 +1,27 @@
+KERNEL_VMA_BASE = 0xFFFFFFFF80010000;
+KERNEL_LMA_BASE = 0x00010000;
+
 SECTIONS
 {
-    . = 0xFFFFFFFF80090000;
+    . = KERNEL_VMA_BASE;
 
-    .text : AT(0x00090000)
+    .text : AT(KERNEL_LMA_BASE)
     {
         KEEP(*(.text.entry))
         *(.text*)
     }
 
-    .rodata : AT(0x00090000 + (ADDR(.rodata) - 0xFFFFFFFF80090000))
+    .rodata : AT(KERNEL_LMA_BASE + (ADDR(.rodata) - KERNEL_VMA_BASE))
     {
         *(.rodata*)
     }
 
-    .data : AT(0x00090000 + (ADDR(.data) - 0xFFFFFFFF80090000))
+    .data : AT(KERNEL_LMA_BASE + (ADDR(.data) - KERNEL_VMA_BASE))
     {
         *(.data*)
     }
 
-    .bss : AT(0x00090000 + (ADDR(.bss) - 0xFFFFFFFF80000000))
+    .bss : AT(KERNEL_LMA_BASE + (ADDR(.bss) - KERNEL_VMA_BASE))
     {
         bss_start = .;
         *(.bss*)
