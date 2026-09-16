@@ -30,9 +30,9 @@ typedef struct filesystem_superblock_t {
 #define INODE_MAX_NAMESZ  64            // max name length
 
 #define INODE_FLAG_FOLDER      (1 << 0)      // whether to treat sectors as raw data or inode_handle lists
-#define INODE_FLAG_INDIR1      (1 << 1)      // access excess sectors through indirection level 1
-#define INODE_FLAG_INDIR2      (1 << 2)      // access excess sectors through indirection level 2
-#define INODE_FLAG_INDIR3      (1 << 3)      // access excess sectors through indirection level 3
+#define INODE_FLAG_INDIR1      (1 << 1)      // unused
+#define INODE_FLAG_INDIR2      (1 << 2)      // unused
+#define INODE_FLAG_INDIR3      (1 << 3)      // unused
 #define INODE_FLAG_ISOPEN      (1 << 4)      // whether the file is currently open in a program             (file-exclusive)
 #define INODE_FLAG_READONLY    (1 << 5)      // files cannot be written to and folders cannot be deleted
 #define INODE_FLAG_RESTRICTED  (1 << 6)      // restricted inodes cannot be accessed by user (at all)
@@ -42,15 +42,16 @@ typedef struct inode_t {
     uint64_t size;                          // total size of the file
     uint64_t flags;                         // flags
     uint64_t direct[INODE_MAX_DIRECT];      // list of sectors
-    uint64_t indirect;                      // indirection pointer
+    uint64_t indirect0;                     // indirection pointer
+    uint64_t indirect1;
+    uint64_t indirect2;
     uint64_t created;                       // time of creation
     uint64_t modified;                      // time of last write   OR number of inodes in folder
     uint64_t index;                         // this inode's index in the inode table
 } inode_t;
-#define INODE_MAXSIZE_INDIR0 (INODE_MAX_DIRECT * sectorByteCount)
 
 typedef struct {
-    uint64_t pointers[INODE_MAX_INDRCT];
+    uint64_t pointers[INODE_MAX_INDRCT];    // 64
 } indirect_block_t;
 
 typedef struct inode_handle_t {
@@ -58,10 +59,11 @@ typedef struct inode_handle_t {
     uint64_t index;                         // inode's index in the inode table
 } inode_handle_t;
 
+#define INODE_MAXSIZE_INDIR0 (INODE_MAX_DIRECT * sectorByteCount)
 #define INODE_MAXSIZE_INDIR1 (INODE_MAXSIZE_INDIR0 + INODE_MAX_INDRCT * sectorByteCount)
-#define INODE_MAXSIZE_INDIR2 (INODE_MAXSIZE_INDIR0 + INODE_MAX_INDRCT * INODE_MAX_INDRCT * sectorByteCount)
-#define INODE_MAXSIZE_INDIR3 (INODE_MAXSIZE_INDIR0 + INODE_MAX_INDRCT * INODE_MAX_INDRCT * INODE_MAX_INDRCT * sectorByteCount)
-#define INODE_MAX_SIZE INODE_MAXSIZE_INDIR3 // currently 128mb
+#define INODE_MAXSIZE_INDIR2 (INODE_MAXSIZE_INDIR1 + INODE_MAX_INDRCT * INODE_MAX_INDRCT * sectorByteCount)
+#define INODE_MAXSIZE_INDIR3 (INODE_MAXSIZE_INDIR2 + INODE_MAX_INDRCT * INODE_MAX_INDRCT * INODE_MAX_INDRCT * sectorByteCount)
+#define INODE_MAX_SIZE INODE_MAXSIZE_INDIR3 // currently 130mb
 
 // Variables
 extern bool_t filesystem_found_onBoot;

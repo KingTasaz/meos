@@ -4,6 +4,8 @@
 #include "scheduler.h"
 #include "memory.h"
 #include "disk.h"
+#include "embedded.h"
+#include "terminal.h"
 
 // MARK: Data
 uint64_t KERNEL_virtualBase;
@@ -544,6 +546,11 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     free_sector(test_sector);
 
     printf("\nKernel Boot Completed\n");
+
+    //printf("Press any key to continue...\n");
+    //getchar();
+
+    terminal_init();
     
     //scheduler_init();
 

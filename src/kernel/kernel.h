@@ -14,6 +14,13 @@ typedef struct PageFaultFrame
     uint64_t rflags;
 } PageFaultFrame;
 
+extern byte col_white;
+extern byte col_red;
+extern byte col_green;
+extern byte col_blue;
+extern byte col_yell;
+extern byte col_cyan;
+
 // Sends the CPU into an infinite state of waiting.
 // Intended as a way to permanently stop processing
 void halt(void);
