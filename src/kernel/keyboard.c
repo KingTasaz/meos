@@ -1,5 +1,6 @@
 #include "types.h"
 #include "kernel.h"     // IWYU pragma: keep
+#include "keyboard.h"
 
 
 #define KEYBOARD_BUFFER_SIZE 256
@@ -7,6 +8,12 @@
 char keyboard_buffer[KEYBOARD_BUFFER_SIZE];
 uint8_t keyboard_read = 0;
 uint8_t keyboard_write = 0;
+
+bool_t shift = false;
+bool_t shiftr = false;
+bool_t ctrl = false;
+bool_t super = false;
+bool_t alt = false;
 
 
 char getchar(void)
@@ -20,64 +27,89 @@ char getchar(void)
     return c;
 }
 
+bool_t isnum(char ascii) {
+    return (ascii >= 48 && ascii <= 57);
+}
+
+bool_t isalpha(char ascii) {
+    return (ascii >= 65 && ascii <= 90) || (ascii >= 97 && ascii <= 122);
+}
+
+bool_t isalnum(char ascii) {
+    return isnum(ascii) || isalnum(ascii);
+}
+
+bool_t isprintable(char ascii) {
+    return (ascii >= 32 && ascii <= 126);
+}
+
+static inline bool_t islowercase(char ascii) {
+    return (ascii >= 97 && ascii <= 122);
+}
+
+static char k(char c) {
+    if ((shift || shiftr) && islowercase(c))
+        return c - 32;
+    return c;
+}
 
 char scancode_to_ascii(byte scancode)
 {
     switch (scancode)
     {
-        //   0x01: escape
-        case 0x02: return '1';
-        case 0x03: return '2';
-        case 0x04: return '3';
-        case 0x05: return '4';
-        case 0x06: return '5';
-        case 0x07: return '6';
-        case 0x08: return '7';
-        case 0x09: return '8';
-        case 0x0A: return '9';
-        case 0x0B: return '0';
-        case 0x0C: return '-';
-        case 0x0D: return '=';
-        //   0x0E: backspace
+        case 0x01: return 0x1B;     //   0x01: escape
+        case 0x02: return k('1');
+        case 0x03: return k('2');
+        case 0x04: return k('3');
+        case 0x05: return k('4');
+        case 0x06: return k('5');
+        case 0x07: return k('6');
+        case 0x08: return k('7');
+        case 0x09: return k('8');
+        case 0x0A: return k('9');
+        case 0x0B: return k('0');
+        case 0x0C: return k('-');
+        case 0x0D: return k('=');
+        case 0x0E: return 0x08;     //   0x0E: backspace
 
-        case 0x10: return 'q';
-        case 0x11: return 'w';
-        case 0x12: return 'e';
-        case 0x13: return 'r';
-        case 0x14: return 't';
-        case 0x15: return 'y';
-        case 0x16: return 'u';
-        case 0x17: return 'i';
-        case 0x18: return 'o';
-        case 0x19: return 'p';
-        case 0x1A: return '[';
-        case 0x1B: return ']';
-        //   0x1C: enter key
+        case 0x10: return k('q');
+        case 0x11: return k('w');
+        case 0x12: return k('e');
+        case 0x13: return k('r');
+        case 0x14: return k('t');
+        case 0x15: return k('y');
+        case 0x16: return k('u');
+        case 0x17: return k('i');
+        case 0x18: return k('o');
+        case 0x19: return k('p');
+        case 0x1A: return k('[');
+        case 0x1B: return k(']');
+        case 0x1C: return 0x0A;     //   0x1C: enter key
 
-        case 0x1E: return 'a';
-        case 0x1F: return 's';
-        case 0x20: return 'd';
-        case 0x21: return 'f';
-        case 0x22: return 'g';
-        case 0x23: return 'h';
-        case 0x24: return 'j';
-        case 0x25: return 'k';
-        case 0x26: return 'l';
-        case 0x27: return ';';
-        case 0x28: return '\'';
-        case 0x29: return '`';
+        case 0x1E: return k('a');
+        case 0x1F: return k('s');
+        case 0x20: return k('d');
+        case 0x21: return k('f');
+        case 0x22: return k('g');
+        case 0x23: return k('h');
+        case 0x24: return k('j');
+        case 0x25: return k('k');
+        case 0x26: return k('l');
+        case 0x27: return k(';');
+        case 0x28: return k('\'');
+        case 0x29: return k('`');
 
-        case 0x2B: return '\\';
-        case 0x2C: return 'z';
-        case 0x2D: return 'x';
-        case 0x2E: return 'c';
-        case 0x2F: return 'v';
-        case 0x30: return 'b';
-        case 0x31: return 'n';
-        case 0x32: return 'm';
-        case 0x33: return ',';
-        case 0x34: return '.';
-        case 0x35: return '/';
+        case 0x2B: return k('\\');
+        case 0x2C: return k('z');
+        case 0x2D: return k('x');
+        case 0x2E: return k('c');
+        case 0x2F: return k('v');
+        case 0x30: return k('b');
+        case 0x31: return k('n');
+        case 0x32: return k('m');
+        case 0x33: return k(',');
+        case 0x34: return k('.');
+        case 0x35: return k('/');
         
         case 0x39: return ' ';
     }
@@ -89,7 +121,53 @@ char scancode_to_ascii(byte scancode)
 
 void keyboard_IRQ_handler(byte scancode)
 {
-    if (scancode & 0x80)
+    // Shift
+    if (scancode == SCANCODE_SHIFT) {
+        shift = true;
+        return;
+    } if ((scancode & ~0x80) == SCANCODE_SHIFT) {
+        shift = false;
+        return;
+    }
+
+    // ShiftR
+    if (scancode == SCANCODE_SHIFTR) {
+        shiftr = true;
+        return;
+    } if ((scancode & ~0x80) == SCANCODE_SHIFTR) {
+        shiftr = false;
+        return;
+    }
+
+    // CTRL
+    if (scancode == SCANCODE_CTRL) {
+        ctrl = true;
+        return;
+    } if ((scancode & ~0x80) == SCANCODE_CTRL) {
+        ctrl = false;
+        return;
+    }
+
+    // SUPER
+    if (scancode == SCANCODE_SUPER) {
+        super = true;
+        return;
+    } if ((scancode & ~0x80) == SCANCODE_SUPER) {
+        super = false;
+        return;
+    }
+
+    // ALT
+    if (scancode == SCANCODE_ALT) {
+        alt = true;
+        return;
+    } if ((scancode & ~0x80) == SCANCODE_ALT) {
+        alt = false;
+        return;
+    }
+
+
+    if (scancode & 0x80 || ctrl || super || alt)
         return; // only want key DOWN
 
     if ((keyboard_write + 1) % KEYBOARD_BUFFER_SIZE == keyboard_read)

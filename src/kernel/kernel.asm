@@ -210,6 +210,85 @@ newline:
     ret
 
 
+global cursor_return
+cursor_return:
+; moves the cursor back to the beginning of the current line
+    mov word [cursor_x], 0
+    ret
+
+global clear_line
+clear_line:
+    push rax
+    push rsi
+    push rdi
+    ;push ecx
+
+    movzx rsi, word [text_w]
+    movzx rdi, word [cursor_y]
+    dec rdi
+    imul rdi, rsi
+    shl rdi, 1
+    add rdi, VRAM
+    xor rax, rax
+    movzx ecx, word [text_w]
+    rep stosw
+
+    ;pop ecx
+    pop rdi
+    pop rsi
+    pop rax
+    ret
+
+
+global get_cursor_pos
+get_cursor_pos:
+    xor rax, rax
+    mov ax, word [cursor_x]
+    shl eax, 16
+    mov ax, word [cursor_y]
+    ret
+
+
+global set_cursor_pos
+set_cursor_pos:
+;   dil: x
+;   sil: y
+    push rax
+    push rdx
+    push rbx
+
+    xor rax, rax
+    xor rdx, rdx
+
+    add rax, rsi
+    mul word [text_w]
+    add rax, rdi
+    mov rbx, rax
+
+    mov dx, 0x3D4
+    mov al, 0x0E
+    out dx, al
+
+    mov rax, rbx
+    shr rax, 8
+    mov dx, 0x3D5
+    out dx, al
+
+    mov dx, 0x3D4
+    mov al, 0x0F
+    out dx, al
+
+    mov rax, rbx
+    mov dx, 0x3D5
+    out dx, al
+
+    pop rbx
+    pop rdx
+    pop rax
+    ret
+
+
+
 print:
 ; prints a full string of text
 ; rdi - string pointer

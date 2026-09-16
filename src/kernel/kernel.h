@@ -33,6 +33,7 @@ void printf(const char* __restrict__ format, ...);
 // Eventually i will move this to a dedicated string libary
 bool_t strncmp(const char* a, const char* b, uint64_t max);
 void strncpy(char* dst, char* src, uint64_t max);
+void strncpyb(char* dst, char* src, char** srcout, uint64_t max, char break_char);
 
 /*
 Assembly Function Calling
@@ -54,6 +55,10 @@ extern void clear_screen(void);
 extern void newline(void);
 extern void scroll_screen(void);
 extern void set_text_colour(byte colour);
+extern void cursor_return(void);
+extern void clear_line(void);
+extern uint32_t get_cursor_pos(void);
+extern void set_cursor_pos(uint8_t x, uint8_t y);
 
 extern uint64_t KERNEL_virtualBase;
 extern uint64_t KERNEL_virtualAddr;

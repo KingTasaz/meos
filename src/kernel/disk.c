@@ -732,11 +732,11 @@ inode_t* get_file(inode_t* parent, char* path)
     while (*path && *path != '/' && i < INODE_MAX_NAMESZ)
         path0[i++] = *path++;
 
-    if (!path0[0])
-        return NULL;
-
     if (!parent)
         parent = rootdir;
+
+    if (!path0[0])
+        return parent;
 
     if (!inode_getFlags(parent, INODE_FLAG_FOLDER))
         return NULL;

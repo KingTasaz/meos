@@ -584,3 +584,15 @@ void strncpy(char* dst, char* src, uint64_t max)
     }
     dst[p] = '\0';
 }
+
+void strncpyb(char* dst, char* src, char**srcout, uint64_t max, char break_char)
+{
+    uint64_t p = 0;
+    while (p < max - 1 && src[p] && src[p] != break_char) {
+        dst[p] = src[p];
+        p++;
+    }
+    if (srcout)
+        *srcout = src + p;
+    dst[p] = '\0';
+}

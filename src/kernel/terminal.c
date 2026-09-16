@@ -6,6 +6,9 @@
 #include "keyboard.h"
 
 
+void cd(char* dir);
+
+
 const char* const art[] = {
     "          ^         ^      __   __    ____    ___      _____                 \n",
     "        /^~\\______/~^\\    |  \\_/  |  | ___|  /   \\    /     \\                \n",
@@ -25,29 +28,222 @@ char cwd_path[10][INODE_MAX_NAMESZ] = {0};
 uint64_t cwd_path_level = 0;
 uint64_t cwd_path_max = 10;
 
+uint8_t cx;
+uint8_t cy;
 
+char input_buffer[128];
+uint64_t input_buffer_len = 0;
+
+// Get cursor x and y from VGA port
+void get_cxcy(void)
+{
+    uint32_t xy = get_cursor_pos();
+    uint32_t x = xy >> 16;
+    uint32_t y = xy & 0xFFFF;
+    cx = (uint8_t)x;
+    cy = (uint8_t)y;
+}
+
+// clear the cwd path
 void setcwd_root(void)
 {
-    cwd = get_file(NULL, "");
     memset((void*)cwd_path, 0x00, sizeof(cwd_path));
     cwd_path_level = 0;
 
     strncpy(cwd_path[cwd_path_level++], "", INODE_MAX_NAMESZ);
 }
 
+// append a directory path to the current path (separates / automatically)
+void addcwd(char* path)
+{
+    if (!*path)
+        return;
+
+    if (*path == '/')
+        path++;
+
+    while (*path)
+    {
+        if (cwd_path_level == cwd_path_max)
+            break;
+
+        strncpyb(cwd_path[cwd_path_level++], path, &path, INODE_MAX_NAMESZ, '/');
+        path++;
+    }
+}
+
+void cdup(void)
+{
+    if (cwd_path_level == 1)
+        return;
+
+    char dir[9 * (INODE_MAX_NAMESZ+1) + 1];
+    memset(dir, 0, 9 * (INODE_MAX_NAMESZ+1) + 1);
+
+    uint64_t p = 0;
+
+    for (uint64_t i = 0; i < cwd_path_level - 1; i++) {
+        uint64_t s = 0;
+        while (cwd_path[i][s])
+            dir[p++] = cwd_path[i][s++];
+        dir[p++] = '/';
+    }
+
+    cd(dir);
+}
+
+void cd(char* dir)
+{
+    if (!dir || !*dir)
+        return;
+
+    if (*dir == '/') {
+        inode_t* search = get_file(NULL, dir);
+        if (search) {
+            cwd = search;
+            setcwd_root();
+            addcwd(dir);
+        } else {
+            printf("Path not found.\n\n");
+        }
+    } else {
+        while (*dir == '.' && *(dir+1) == '.') {
+            cdup();
+            dir++;
+            dir++;
+            
+            if (*dir == '/')
+                dir++;
+        }
+
+        inode_t* search = get_file(cwd, dir);
+        if (search) {
+            cwd = search;
+            addcwd(dir);
+        } else {
+            printf("Path not found.\n\n");
+        }
+    }
+}
+
+void mls(void)
+{
+    char cfname[INODE_MAX_NAMESZ];
+
+    if (!cwd->modified) {
+        printf("Target directory is empty.\n");
+        return;
+    }
+
+    //printf("NAME         SIZE\n");
+
+    for (uint64_t i = 0; i < cwd->modified; i++)
+    {
+        inode_t* child = get_file_from_index(cwd, i, cfname);
+        if (inode_getFlags(child, INODE_FLAG_FOLDER))
+            printf("%s\n", cfname);
+        else
+            printf("%s          %d BYTES\n", cfname, child->size);
+    }
+}
+
+void execute(void)
+{
+    newline();
+    set_cursor_pos(-1, -1);
+
+    char command[64] = {0};
+    uint8_t p = 0;
+    uint8_t s = 0;
+    bool_t first_char = false;
+    while (s < 63 && p < input_buffer_len && input_buffer[p]) {
+        if (input_buffer[p] != ' ') {
+            first_char = true;
+            command[s++] = input_buffer[p];
+        } else if (first_char) {
+            p++;
+            break;
+        }
+
+        p++;
+    }
+
+    if (!command[0])
+        return;
+
+    char args[256] = {0};
+    uint8_t q = 0;
+    while (q < 255 && p + q < input_buffer_len && input_buffer[p + q] != ' ' && input_buffer[p + q]) {
+        args[q] = input_buffer[p + q];
+        q++;
+    }
+
+    
+    // builtin
+    if (!strncmp(command, "cd", 64)) {
+        // change directory
+        cd(args);
+        //newline();
+        return;
+    }
+    else if (!strncmp(command, "mls", 64)) {
+        mls();
+        newline();
+        return;
+    }
+
+    // search /bin
+    // search /usr/bin
+    // search cwd
+
+    printf("Command not found: %s\n", command);
+    newline();
+    return;
+}
+
 void prompt(void)
 {
     newline();
-    set_text_colour(col_white);
+    while (1) {
+        cursor_return();
+        //clear_line();
+        set_text_colour(col_white);
 
-    putc('@');
-    for (uint64_t i = 0; i < cwd_path_level; i++)
-        printf("%s/", cwd_path[i]);
-    putc('>');
-    putc(' ');
+        putc('@');
+        for (uint64_t i = 0; i < cwd_path_level; i++)
+            printf("%s/", cwd_path[i]);
+        putc('>');
+        putc(' ');
 
-    while (1)
-        putc(getchar());
+        for (uint8_t i = 0; i < input_buffer_len; i++) {
+            putc(input_buffer[i]); cx++;
+        }
+
+        get_cxcy();
+        set_cursor_pos(cx, cy);
+
+        putc(' ');
+
+        // wait for character
+        char c = getchar();
+
+        if (c == KEY_BACKSPACE && input_buffer_len) {
+            input_buffer_len--;
+            continue;
+        }
+
+        if (c == KEY_RETURN) {
+            execute();
+            input_buffer_len = 0;
+            continue;
+        }
+
+        if (!isprintable(c))
+            continue;
+
+        if (input_buffer_len < 256 && cx < 78)
+            input_buffer[input_buffer_len++] = c;
+    }
 }
 
 
@@ -60,6 +256,6 @@ void terminal_init(void)
     for (uint8_t i = 0; i < 10; i++)
         printf(art[i]);
 
-    setcwd_root();
+    cd("/");
     prompt();
 }
