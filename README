@@ -1,0 +1,9 @@
+Requirements:
+- msys2 ucrt64
+- nasm
+- qemu (-system-x86_64, -img)
+- x86_64-elf-gcc*
+- x86_64-elf-ld*
+- x86_64-elf-objcopy*
+
+* = has been included in /portable in an attempt to remove the need to download/compile from source
