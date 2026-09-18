@@ -400,6 +400,20 @@ flush_tss:
 	ltr ax
 	ret
 
+
+extern finish_exit
+global finish_exit_switcher
+finish_exit_switcher:
+; rdi = kstack
+; rsi = ustack
+; rdx = pcount
+; rcx = apage
+; r8 = tempstack
+    mov rsp, r8
+    mov rbp, r8
+    jmp finish_exit
+
+
 HALT:
     .halt: hlt
     jmp .halt

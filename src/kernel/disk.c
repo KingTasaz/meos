@@ -663,7 +663,9 @@ bool_t inode_write(inode_t* inode, uint64_t offset, uint64_t size, void* data)
 // MARK: FILES
 inode_t* create_new_file(const char* path, const char* name, inode_t* parent)
 {
-    //printf("Create file '%s' under %s (%d)\n", name, path, parent);
+    // TODO: ensure the file name is not already taken lol
+    // ^^ this wouldnt cause any hard errors i dont think but youd probably end up
+    //    with a file that is unable to be opened or deleted (unless you use index)
 
     if (!parent)
         parent = rootdir;

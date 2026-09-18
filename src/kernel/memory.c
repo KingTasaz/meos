@@ -483,7 +483,7 @@ void* kmalloc_flags(uint64_t size, uint64_t flags)
 void kfree(void* ptr)
 {
     uint64_t numPages = *(uint64_t*)((uint64_t)ptr - sizeof(uint64_t));
-    uint8_t* cptr = ptr;
+    uint8_t* cptr = (uint8_t*)((uint64_t)ptr - sizeof(uint64_t));
 
     while (numPages--)
     {

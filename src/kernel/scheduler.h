@@ -2,6 +2,7 @@
 #define SCHEDULER_H
 
 #include "types.h"
+#include "disk.h"
 
 extern bool_t scheduling_enabled;
 
@@ -78,24 +79,10 @@ void delay(uint64_t milliseconds);
 
 
 
-// MARK: Tasks
+// MARK: Context Switching
 typedef struct task_t {
     uint64_t rsp;
 } task_t;
-
-
-void scheduler_init(void);
-
-// Creates a new task to be added to scheduling
-task_t* create_task(void (*entry)(void));
-
-
-extern void jump_usermode(void (*entry)(char* args), void* stack, uint64_t args);
-
-
-
-
-// MARK: Context Switching
 
 typedef struct {
     uint64_t rbx, rbp, r12, r13, r14, r15, rsp, rflags, rip;
@@ -103,6 +90,33 @@ typedef struct {
 
 extern uint64_t save_context(kernel_context_t* ctx);
 extern void restore_context(kernel_context_t* ctx, uint64_t retval);
+
+
+typedef struct program_t {
+	uint64_t id;				// index in program master array
+	uint64_t rsp;				// user mode context
+	uint64_t priority;			// 0 = highest, 2 = lowest
+	bool_t alive;				// whether the program is still running
+	int exit_code;
+	kernel_context_t return_context;
+
+	uint64_t page_count;
+	void* user_stack;
+	void* kernel_stack;			// private ring0 stack
+	uint64_t kernel_stack_top;
+	uint64_t args_page;
+} program_t;
+
+
+void scheduler_init(void);
+
+// Creates a new task to be added to scheduling
+program_t* create_program(inode_t* file);
+
+
+extern void jump_usermode(void (*entry)(char* args), void* stack, uint64_t args);
+extern void switch_to_task(uint64_t rsp);
+extern void finish_exit_switcher(uint64_t kstack, uint64_t ustack, uint64_t pcount, uint64_t apage, uint64_t temp_stack);
 
 
 

@@ -604,10 +604,10 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 
     //halt();
     printf("\nKernel Boot Completed\n");
+    
+    scheduler_init();
 
     terminal_init();
-    
-    //scheduler_init();
 
     halt();
 }

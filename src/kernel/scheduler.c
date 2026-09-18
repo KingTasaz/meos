@@ -6,44 +6,66 @@
 #include "kapi.h"
 #include "keyboard.h"
 #include "terminal.h"
+#include "disk.h"
 
 #define TASK_STACK_SIZE PAGE_SIZE
 #define TASK_STACK_BASE 0xFFFFFFFF90000000ULL
 
-task_t kernel_task;
+#define PriorityLevelCount 3
+#define ProgramsPerPriority 64
 
-task_t* current_task;
-task_t* next_task;
+program_t masterArray[ProgramsPerPriority * PriorityLevelCount] = {0};
+uint64_t masterCount = 0;
+
+program_t* pArray[PriorityLevelCount][ProgramsPerPriority] = {0};
+uint64_t pCount[PriorityLevelCount];    // number of programs in each pArray
+uint64_t pIndex[PriorityLevelCount];    // current index in each pArray
+uint64_t pEndId[PriorityLevelCount];    // ID of last program (to know when to dec pCount) 
+uint8_t currentPriority = 0;
+
+program_t* currentProgram;
 
 bool_t scheduling_enabled = false;
 
-void test_task(void);
-extern void test_task2(void);
+static uint8_t exit_scratch_stack[2048] __attribute__((aligned(16)));
+// ^^ temp stack so processes can exit without deleting their own stack while using it
 
 // MARK: Timings
 // 1 tick = 10 milliseconds
 volatile uint64_t ticks = 0;
 uint64_t switches = 0;
 
+static program_t* pick_next_program(void)
+{
+    program_t* next = 0;
+    while (!next) {
+        currentPriority = (currentPriority + 1) % PriorityLevelCount;
+        if (!pCount[currentPriority])
+            continue;
+        pIndex[currentPriority] = (pIndex[currentPriority] + 1) % pCount[currentPriority];
+        next = pArray[currentPriority][pIndex[currentPriority]];
+    }
+    return next;
+}
 
 uint64_t tick(interrupt_frame_t* frame)
 {
+    //printf("tick\n");
     ticks++;
 
     if (scheduling_enabled && !isPanic) {
-        //printf("SWITCHING from %x to %x\n", (uint64_t)current_task, (uint64_t)next_task);
+        currentProgram->rsp = (uint64_t)frame;
 
-        current_task->rsp = (uint64_t)frame;
-        //printf("rsp: %x, ss: %x\n", frame->rsp, frame->ss);
-        //frame->rsp = (uint64_t)frame + sizeof(interrupt_frame_t);
-        //frame->ss = 0ULL;
+        program_t* nextProgram = pick_next_program();
 
-        task_t* temp = current_task;
-        current_task = next_task;
-        next_task = temp;
+        if (nextProgram == currentProgram)
+            return (uint64_t)frame;
+
+        currentProgram = nextProgram;
+        TSS->RSP0 = currentProgram->kernel_stack_top;
 
         switches++;
-        return current_task->rsp;
+        return currentProgram->rsp;
     }
 
     return (uint64_t)frame;
@@ -76,94 +98,201 @@ void helper(uint64_t rax)
 
 
 // MARK: Tasking
-void test_task(void) {
-    while (1)
-        printf("a");
-}
-
 
 void scheduler_init(void)
 {
-    printf("Current scheduler switches: %d\n", switches);
-
-    current_task = &kernel_task;
+    program_t* kernel = &masterArray[masterCount++];
     
-    next_task = create_task(test_task);
+    kernel->id = 0;
+    kernel->rsp = 0;    // unused
+    kernel->kernel_stack = NULL;   // unused
+    kernel->kernel_stack_top = 0;   // unused
+    kernel->priority = 0;
+    kernel->alive = true;
+    kernel->exit_code = 0;
 
-    printf("task: %x\n", (uint64_t)next_task);
-    printf("phys: %x\n", getPhysicalAddress((uint64_t)next_task));
+    currentProgram = kernel;
+    pArray[0][0] = kernel;
+    pCount[0]++;
+    pEndId[0] = kernel->id;
 
-    uint64_t va = 0xF40204008;
-    uint64_t pml4i = (va >> 39) & 0x1FF;
-    uint64_t pdpti = (va >> 30) & 0x1FF;
-    uint64_t pdi   = (va >> 21) & 0x1FF;
-    uint64_t pti   = (va >> 12) & 0x1FF;
-    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
-    uint64_t pml4e = pml4[pml4i];
-    uint64_t* pdpt = (uint64_t*)(KERNEL_virtualBase + (pml4e & ~0xFFFULL));
-    uint64_t pdpte = pdpt[pdpti];
-    uint64_t* pd = (uint64_t*)(KERNEL_virtualBase + (pdpte & ~0xFFFULL));
-    uint64_t pde = pd[pdi];
-    uint64_t* pt = (uint64_t*)(KERNEL_virtualBase + (pde & ~0xFFFULL));
-    printf("PML4E: %x\n", pml4e);
-    printf("PDPTE: %x\n", pdpte);
-    printf("PDE:   %x\n", pde);
-    printf("PTE:   %x\n", pt[pti]);
-
-
-    if (next_task)
-        scheduling_enabled = true;
-    else
-        printf("FAILED TO CREATE NEXT TASK!\n");
+    scheduling_enabled = true;
 }
 
 
-task_t* create_task(void (*entry)(void))
+program_t* getNextArraySlot(void)
 {
-    task_t* task = kmalloc(sizeof(task_t));
-
-    if (!task)
-        return NULL;
-
-    uint64_t physical_stack = alloc_page();
-    
-    if (!physical_stack) {
-        kfree(task);
-        return NULL;
+    uint64_t p = 0;
+    while (p < ProgramsPerPriority * PriorityLevelCount)
+    {
+        program_t* slot = &masterArray[p];
+        if (slot->alive) {
+            p++;
+            continue;
+        }
+        masterCount++;
+        slot->id = p;
+        return slot;
     }
 
-    uint64_t virtual_stack = TASK_STACK_BASE;
-    
-    map_page(virtual_stack, physical_stack, PAGE_WRITE);
+    return NULL;
+}
 
-    uint64_t rsp = virtual_stack + PAGE_SIZE;
+bool_t setNewProgramPriority(program_t* prog, int priority)
+{
+    if (priority > PriorityLevelCount)
+        return false;   // invalid priority
 
-    // iretq frame
-    rsp -= 8;
-    *(uint64_t*)rsp = 0x10ULL;              // SS
-    
-    rsp -= 8;
-    *(uint64_t*)rsp = virtual_stack + PAGE_SIZE;    // RSP
+    if (pCount[priority] == ProgramsPerPriority)
+        return false;   // no space
 
-    rsp -= 8;
-    *(uint64_t*)rsp = 0x202;             // RFLAGS
-
-    rsp -= 8;
-    *(uint64_t*)rsp = 0x08;              // CS
-
-    rsp -= 8;
-    *(uint64_t*)rsp = (uint64_t)entry;   // RIP
-
-    // ISR-saved registers
-    for (int i = 0; i < 15; i++) {
-        rsp -= 8;
-        *(uint64_t*)rsp = 0;
+    for (uint64_t s = 0; s < ProgramsPerPriority; s++) {
+        if (pArray[priority][s])
+            continue;
+        pArray[priority][s] = prog; // assign program to slot
+        prog->priority = priority;
+        pCount[priority]++;
+        return true;
     }
 
+    return false;   // something went wrong
+}
 
-    task->rsp = rsp;
 
-    return task;
+static void remove_from_priority_array(program_t* prog)
+{
+    uint8_t priority = prog->priority;
+    for (uint64_t s = 0; s < pCount[priority]; s++)
+    {
+        if (pArray[priority][s] != prog)
+            continue;
+
+        for (uint64_t k = s; k < pCount[priority] - 1; k++)
+            pArray[priority][k] = pArray[priority][k + 1];
+
+        pArray[priority][pCount[priority] - 1] = NULL;
+        pCount[priority]--;
+
+        if (pCount[priority] && pIndex[priority] >= pCount[priority])
+            pIndex[priority] %= pCount[priority];
+
+        return;
+    }
+}
+
+
+// clean up all memory used by the function  
+// must be its own function because otherwise it deletes the memory that is currently running
+__attribute__((noinline)) void finish_exit(void* kernel_stack, void* user_stack, uint64_t page_count, uint64_t args_page)
+{
+    unmap_page(USER_ARGS_ADDR);
+    free_page(args_page);
+    kfree(kernel_stack);
+    kfree(user_stack);
+    for (uint64_t i = 0; i < page_count; i++) {
+        uint64_t phys = unmap_page(USER_LOAD_ADDR + i * PAGE_SIZE);
+        free_page(phys);
+    }
+
+    program_t* next = pick_next_program();
+    currentProgram = next;
+    TSS->RSP0 = next->kernel_stack_top;
+
+    switch_to_task(next->rsp);
+}
+
+
+void do_process_exit(int code)
+{
+    asm volatile ("cli");
+
+    program_t* dying = currentProgram;
+    dying->exit_code = code;
+    dying->alive = false;
+
+    remove_from_priority_array(dying);
+
+    void* kstack   = dying->kernel_stack;
+    void* ustack   = dying->user_stack;
+    uint64_t pcount = dying->page_count;
+    uint64_t apage  = dying->args_page;
+
+    void* new_top = exit_scratch_stack + sizeof(exit_scratch_stack);
+
+    finish_exit_switcher((uint64_t)kstack, (uint64_t)ustack, pcount, apage, (uint64_t)new_top);
+    // ^ noreturn
+}
+
+
+program_t* create_program(inode_t* file)
+{
+    // Ensure executable
+    if (!inode_getFlags(file, INODE_FLAG_EXECUTABLE))
+        return NULL;
+
+    // Get program handle
+    program_t* program = getNextArraySlot();
+    if (!program)
+        return NULL;
+
+    uint64_t id = program->id;
+    memset((char*)program, 0, sizeof(program_t));
+    program->id = id;
+
+
+    // allocate program memory
+    uint64_t pages = (file->size + PAGE_SIZE - 1) / PAGE_SIZE;
+    for (uint64_t i = 0; i < pages; i++) {
+        uint64_t phys = alloc_page();   // assume success
+        map_page(USER_LOAD_ADDR + i * PAGE_SIZE, phys, PAGE_WRITE | PAGE_USER);
+    }
+
+    // allocate user stack
+    void* stack = kmalloc_flags(1024, PAGE_WRITE | PAGE_USER);
+    void* stack_top = (void*)((uint64_t)stack + 1024);
+
+    // allocate kernel stack
+    void* kstack = kmalloc(1024);
+    uint64_t kstack_top = (uint64_t)kstack + 1024;
+
+    // allocate program arguments
+    void* args_phys_page = (void*)alloc_page();
+    map_page(USER_ARGS_ADDR, (uint64_t)args_phys_page, PAGE_WRITE | PAGE_USER);
+
+    // load program into memory
+    bool_t result = inode_read(file, 0, file->size, (void*)USER_LOAD_ADDR);
+
+    // load args into program
+    //strncpy((char*)USER_ARGS_ADDR, args, PAGE_SIZE);
+
+
+    // set up return stack
+    uint64_t kframe_addr = kstack_top - sizeof(interrupt_frame_t);
+    interrupt_frame_t* frame = (interrupt_frame_t*)kframe_addr;
+    memset((char*)kframe_addr, 0, sizeof(interrupt_frame_t));
+
+    frame->rip = (uint64_t)USER_LOAD_ADDR;
+    frame->cs = (3 * 8) | 3;        // uCode + ring 3
+    frame->rflags = 0x202;
+    frame->rsp = (uint64_t)stack_top;
+    frame->ss = (4 * 8) | 3;        // uData + ring 3
+
+
+    // set up program
+    program->rsp = kframe_addr;
+    program->kernel_stack = kstack;
+    program->kernel_stack_top = kstack_top;
+    program->alive = true;
+    program->exit_code = 0;
+
+    program->page_count = pages;
+    program->user_stack = stack;
+    program->args_page = (uint64_t)args_phys_page;
+
+    // insert into priority level (start program)
+    bool_t slotted = setNewProgramPriority(program, 2);
+
+    return program; 
 }
 
 

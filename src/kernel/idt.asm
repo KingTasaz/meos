@@ -370,6 +370,35 @@ funhandle:
 
 
 ; ----- PIC interrupts -----
+global switch_to_task
+switch_to_task:
+; rdi = saved rsp (pointing at an interrupt_frame_t)
+    mov rsp, rdi
+
+    mov ax, (4 * 8) | 3
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rbp
+    pop rbx
+    pop rdx
+    pop rcx
+    pop rax
+    iretq
+
+
 extern tick
 extern helper
 PIC_RTC:    ; timer
@@ -395,33 +424,14 @@ PIC_RTC:    ; timer
 
     mov rdi, rsp
     call tick
-    mov rsp, rax
+    ; mov rsp, rax
 
     mov rdi, rax
-    ;call helper
-
-scheduler_before_restore:
-
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rdi
-    pop rsi
-    pop rbp
-    pop rbx
-    pop rdx
-    pop rcx
 
     mov al, 0x20
     out 0x20, al
-    
-    pop rax
-    iretq
+
+    jmp switch_to_task
 
 
 keyboard_handler:
