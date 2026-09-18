@@ -1,6 +1,15 @@
-#include "../kapi.h"
+#include "../ulib.h"
 
-int _start(char* args)
+char* mystr = "Meow\n";
+
+__attribute__((section(".text.start")))
+void _start(char* args)
 {
-    return 0;
+    while (*mystr)
+        putc(*mystr++);
+
+    char c = getchar();
+    putc(c);
+
+    exit(0);
 }

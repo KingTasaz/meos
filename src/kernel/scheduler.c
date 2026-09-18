@@ -170,7 +170,7 @@ task_t* create_task(void (*entry)(void))
 // Handles user syscalls
 uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
-    printf("syscall %d %d %d %d\n", num, a1, a2, a3);
+    //printf("syscall %d %d %d %d\n", num, a1, a2, a3);
 
     switch (num) {
         case SYS_PUTC:

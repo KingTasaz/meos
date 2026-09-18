@@ -162,8 +162,9 @@ void mls(void)
 
 void do_process_exit(int code)
 {
-    printf("exit: %d (%x)\n", code, &launch_ctx);
+    //printf("exit: %d (%x)\n", code, &launch_ctx);
     last_exit_code = code;
+    newline();
     restore_context(&launch_ctx, 1);    // return to midway through launch()
 }
 
@@ -209,7 +210,7 @@ void launch(inode_t* file)
     //int return_code = entry(&kapi, NULL);
     void (*entry0)(char* args) = (void (*)(char* args))USER_LOAD_ADDR;
 
-    printf("launch context: %x\n", &launch_ctx);
+    //printf("launch context: %x\n", &launch_ctx);
 
     if (save_context(&launch_ctx) == 0) {
         // on first return:
@@ -227,7 +228,7 @@ void launch(inode_t* file)
     kfree(stack);
         
     //printf("\nProgram exitted with exit code %x (%d)\n", return_code, return_code);
-    printf("\nProgram exitted.\n");
+    //printf("\nProgram exitted.\n");
 }
 
 void execute(void)
