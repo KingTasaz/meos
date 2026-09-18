@@ -54,6 +54,10 @@ HIGH_KERNEL:
     lgdt [rel GDTR]
     add rsp, KERNEL_VIRT_BASE   ; set rsp to high address
     mov qword [abs KERNEL_VIRT_BASE + PML4], 0
+
+    mov ax, 0x28 | 0
+    ltr ax                      ; load TSS segment of gdt?
+
     mov rax, cr3        ; flush TLB
     mov cr3, rax
 

@@ -7,6 +7,7 @@
 
 #define PAGE_PRESENT    (1 << 0)   // Bit 0 => Page present
 #define PAGE_WRITE      (1 << 1)   // Bit 1 => Page writable
+#define PAGE_USER       (1 << 2)   // Bit 2 => User memory region
 #define PAGE_LARGE_SIZE (1 << 7)   // Bit 7 => 2MB page size, ignore PT
 
 #define PML4_VIRTUAL (KERNEL_virtualBase + 0xB000)
@@ -45,8 +46,11 @@ void memstat(memstat_t* packet);
 // Fill a region of memory with a singular repeating value
 void memset(char* __restrict__ const dst, const byte value, const uint64_t size);
 
+
+void* kmalloc_flags(uint64_t size, uint64_t flags);
+
 // Allocate a chunk of virtual memory from the heap
-void* kmalloc(uint64_t size);
+static inline void* kmalloc(uint64_t size) { return kmalloc_flags(size, 0); }
 
 // Free a chunk of virtual memory from the heap
 void kfree(void* ptr);

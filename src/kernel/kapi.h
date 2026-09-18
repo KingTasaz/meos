@@ -1,9 +1,9 @@
 #ifndef KAPI_H
 #define KAPI_H
 
-typedef struct kernel_api_t {
-    void (*putc)(char c);
-    void (*printf)(const char* __restrict__ format, ...);
-} kernel_api_t;
+// Syscall codes
+#define SYS_EXIT    0
+#define SYS_PUTC    1
+#define SYS_GETCHAR 2
 
 #endif

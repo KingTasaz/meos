@@ -285,10 +285,11 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
     {   // need to allocate a new page
         uint64_t new_table = alloc_page();
         memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
-        pml4[pml4_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pml4[pml4_index] = new_table | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
         pdpt = (uint64_t*)(KERNEL_virtualBase + new_table);
     } else
     {   // pdpt already exists
+        pml4[pml4_index] |= (flags & PAGE_USER);
         pdpt = (uint64_t*)(KERNEL_virtualBase + (pml4_entry & ~0xFFFULL));
     }
 
@@ -300,10 +301,11 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
     {
         uint64_t new_table = alloc_page();
         memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
-        pdpt[pdpt_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pdpt[pdpt_index] = new_table | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
         pd = (uint64_t*)(KERNEL_virtualBase + new_table);
     } else
     {
+        pdpt[pdpt_index] |= (flags & PAGE_USER);
         pd = (uint64_t*)(KERNEL_virtualBase + (pdpt_entry & ~0xFFFULL));
     }
 
@@ -323,17 +325,18 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
         uint64_t largePhysical = pd_entry & ~0x1FFFFFULL;
         for (uint64_t i = 0; i < 512; i++)
         {
-            pt[i] = largePhysical + i * PAGE_SIZE | PAGE_PRESENT | PAGE_WRITE;
+            pt[i] = largePhysical + i * PAGE_SIZE | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
         }
     } else if (!(pd_entry & PAGE_PRESENT))
     {
         isNewPT = true;
         uint64_t new_table = alloc_page();
         memset((void*)(KERNEL_virtualBase + new_table), 0, PAGE_SIZE);
-        pd[pd_index] = new_table | PAGE_PRESENT | PAGE_WRITE;
+        pd[pd_index] = new_table | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
         pt = (uint64_t*)(KERNEL_virtualBase + new_table);
     } else
     {
+        pd[pd_index] |= (flags & PAGE_USER);
         pt = (uint64_t*)(KERNEL_virtualBase + (pd_entry & ~0xFFFULL));
     }
 
@@ -443,7 +446,7 @@ void memstat(memstat_t* packet)
 }
 
 
-void* kmalloc(uint64_t size)
+void* kmalloc_flags(uint64_t size, uint64_t flags)
 {
     if (!size)
         return NULL;
@@ -463,7 +466,7 @@ void* kmalloc(uint64_t size)
 
         uint64_t size_offset = (size > PAGE_SIZE) ? PAGE_SIZE : size;
         //printf("[ DEBUG ] - size offset will be %d\n", size_offset);
-        map_page(heap_current, new_page, PAGE_WRITE);
+        map_page(heap_current, new_page, PAGE_WRITE | flags);
         heap_current += PAGE_SIZE;
         size -= size_offset;
 

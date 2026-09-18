@@ -2,7 +2,7 @@ ENTRY(_start)
 SECTIONS
 {
     . = 0x00400000;   /* user code is mapped here */
-    .text : { *(.text*) }
+    .text : { *(.text.start) *(.text*) }
     .data : { *(.data*) }
     .rodata : { *(.rodata*) }
     .bss : { *(.bss*) }

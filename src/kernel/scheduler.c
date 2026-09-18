@@ -3,6 +3,9 @@
 #include "kernel.h"
 #include "types.h"
 #include "memory.h"
+#include "kapi.h"
+#include "keyboard.h"
+#include "terminal.h"
 
 #define TASK_STACK_SIZE PAGE_SIZE
 #define TASK_STACK_BASE 0xFFFFFFFF90000000ULL
@@ -137,7 +140,7 @@ task_t* create_task(void (*entry)(void))
 
     // iretq frame
     rsp -= 8;
-    *(uint64_t*)rsp = 0ULL;              // SS
+    *(uint64_t*)rsp = 0x10ULL;              // SS
     
     rsp -= 8;
     *(uint64_t*)rsp = virtual_stack + PAGE_SIZE;    // RSP
@@ -161,4 +164,24 @@ task_t* create_task(void (*entry)(void))
     task->rsp = rsp;
 
     return task;
+}
+
+
+// Handles user syscalls
+uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
+{
+    printf("syscall %d %d %d %d\n", num, a1, a2, a3);
+
+    switch (num) {
+        case SYS_PUTC:
+            putc((char)a1);
+            return 0;
+        case SYS_GETCHAR:
+            return (uint64_t)getchar();
+        case SYS_EXIT:
+            do_process_exit((int)a1);   // see below — this one doesn't return normally
+            return 0;                   // unreachable
+        default:
+            return (uint64_t)-1;
+    }
 }

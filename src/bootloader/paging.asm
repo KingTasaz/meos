@@ -31,13 +31,48 @@ CODE_SEL equ 8
 DATA_SEL equ 16
 
 
+; TSS - for switching between ring 0/3 execution
+%define STAGE2_BASE 0x7E00
+ALIGN 16
+TSS_START:
+    dd 0                    ; reserved
+    dq 0                    ; RSP0
+    dq 0                    ; RSP1
+    dq 0                    ; RSP2
+    dq 0                    ; reserved
+    dq 0, 0, 0, 0, 0, 0, 0  ; IST1-7
+    dq 0                    ; reserved
+    dw 0                    ; reserved
+    dw TSS_END - TSS_START  ; IOPB offset == TSS size => no I/O bitmap present
+TSS_END:
+
+
+TSS_BASE equ (STAGE2_BASE + TSS_START - $$)
+TSS_BASE2 equ (STAGE2_BASE + TSS_END - $$)
+
+TSS_LIMIT equ (TSS_BASE2 - TSS_BASE - 1)
+TSS_BASE_HIGH equ (KERNEL_VIRT_BASE + TSS_BASE)
+
+
 ; The Global Descriptor Table describes memory segments during code execution
 GDT:
   .Null:
     dq 0x0000000000000000  ; Null Descriptor (should be present).
   .Code:
-    dq 0x00209A0000000000  ; 64-bit code descriptor (exec/read).
-    dq 0x0000920000000000  ; 64-bit data descriptor (read/write).
+    dq 0x00209A0000000000  ; 64-bit code descriptor (exec/read).    ; offset 8  (0x08)
+    dq 0x0000920000000000  ; 64-bit data descriptor (read/write).   ; offset 16 (0x10)
+  .uCode:
+    dq 0x00AFFA000000FFFF                                           ; 24        (0x18)
+    dq 0x00DFF2000000FFFF                                           ; 32        (0x20)
+  .TSS:
+    dw TSS_LIMIT & 0xFFFF                                           ; 40        (0x28)
+    dw TSS_BASE_HIGH & 0xFFFF
+    db (TSS_BASE_HIGH >> 16) & 0xFF
+    db 10001001b
+    db (TSS_LIMIT >> 16) & 0x0F
+    db (TSS_BASE_HIGH >> 24) & 0xFF
+    dd (TSS_BASE_HIGH >> 32) & 0xFFFFFFFF
+    dd 0
   ALIGN 4                  ; Align the pointer field on a 4-byte boundary.
     dw 0                   ; Padding.
   GDTR:

@@ -59,9 +59,44 @@ extern void cursor_return(void);
 extern void clear_line(void);
 extern uint32_t get_cursor_pos(void);
 extern void set_cursor_pos(uint8_t x, uint8_t y);
+extern void flush_tss(void);
 
 extern uint64_t KERNEL_virtualBase;
 extern uint64_t KERNEL_virtualAddr;
 extern bool_t isPanic;
+
+typedef struct gdt_info_t {
+    uint16_t a;
+    uint64_t GDTaddr;
+    uint16_t TSSoffset;
+} __attribute__((packed)) gdt_info_t;
+extern gdt_info_t gdt_info;
+
+/*
+TSS_START:
+    dd 0                    ; reserved
+    dq 0                    ; RSP0
+    dq 0                    ; RSP1
+    dq 0                    ; RSP2
+    dq 0                    ; reserved
+    dq 0, 0, 0, 0, 0, 0, 0  ; IST1-7
+    dq 0                    ; reserved
+    dw 0                    ; reserved
+    dw TSS_END - TSS_START  ; IOPB offset == TSS size => no I/O bitmap present
+TSS_END:
+*/
+
+typedef struct tss_t {
+    uint32_t _reserved1;
+    uint64_t RSP0;
+    uint64_t RSP1;
+    uint64_t RSP2;
+    uint64_t _reserved2;
+    uint64_t IST1, IST2, IST3, IST4, IST5, IST6, IST7;
+    uint64_t _reserved3;
+    uint16_t _reserved4;
+    uint16_t IOPBoffset;
+} __attribute__((packed)) tss_t;
+extern tss_t* TSS;
 
 #endif

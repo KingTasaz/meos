@@ -38,6 +38,23 @@ set_idt_entry:
     ret
 
 
+set_idt_entry_user:
+    ; same as set_idt_entry but access byte is 0xEE (P=1, DPL=3, type=0xE) instead of 0x8E (DPL=0)
+    imul rdi, 16
+    lea rbx, [idt + rdi]
+    mov word [rbx + 0], si
+    mov word [rbx + 2], CODE_SEL
+    mov byte [rbx + 4], 0
+    mov byte [rbx + 5], 0xEE
+    mov rax, rsi
+    shr rax, 16
+    mov word [rbx + 6], ax
+    shr rax, 16
+    mov dword [rbx + 8], eax
+    mov dword [rbx + 12], 0
+    ret
+
+
 ; ----- IDT Setup -----
 init_idt:
     ; -- Fatal --
@@ -136,6 +153,13 @@ init_idt:
     mov rsi, keyboard_handler
     call set_idt_entry
 
+
+    ; -- Syscalls --
+    mov rdi, 0x80
+    mov rsi, isr_syscall
+    call set_idt_entry_user
+
+
     ; create descriptor
     mov word [idt_descriptor], idt_end - idt - 1
     lea rax, [rel idt]
@@ -161,6 +185,9 @@ fdivide_by_zero:                         ;; 0x00
 extern faultHandler_debug
 fdebug:                         ;; 0x01
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -171,6 +198,9 @@ fdebug:                         ;; 0x01
 extern faultHandler_nmi
 fnmi:                         ;; 0x02
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -181,6 +211,9 @@ fnmi:                         ;; 0x02
 extern faultHandler_breakpoint
 fbreakpoint:                         ;; 0x03
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -191,6 +224,9 @@ fbreakpoint:                         ;; 0x03
 extern faultHandler_overflow
 foverflow:                         ;; 0x04
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -201,6 +237,9 @@ foverflow:                         ;; 0x04
 extern faultHandler_bound
 fbound:                         ;; 0x05
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -211,6 +250,9 @@ fbound:                         ;; 0x05
 extern faultHandler_opcode
 fopcode:                         ;; 0x06
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -221,6 +263,9 @@ fopcode:                         ;; 0x06
 extern faultHandler_nomath
 fnomath:                         ;; 0x07
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -231,6 +276,9 @@ fnomath:                         ;; 0x07
 extern faultHandler_doublefault
 fdouble:                         ;; 0x08
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     mov rdi, rsp
     call faultHandler_doublefault
     jmp HALT
@@ -239,6 +287,9 @@ fdouble:                         ;; 0x08
 extern faultHandler_overrun
 foverrun:                         ;; 0x09
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     xor rax, rax
     push rax
     mov rdi, rsp
@@ -249,6 +300,9 @@ foverrun:                         ;; 0x09
 extern faultHandler_tss
 ftss:                         ;; 0x0A
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     mov rdi, rsp
     call faultHandler_tss
     jmp HALT
@@ -257,6 +311,9 @@ ftss:                         ;; 0x0A
 extern faultHandler_noseg
 fnoseg:                         ;; 0x0B
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     mov rdi, rsp
     call faultHandler_noseg
     jmp HALT
@@ -265,6 +322,9 @@ fnoseg:                         ;; 0x0B
 extern faultHandler_stackseg
 fstackseg:                         ;; 0x0C
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     mov rdi, rsp
     call faultHandler_stackseg
     jmp HALT
@@ -273,6 +333,9 @@ fstackseg:                         ;; 0x0C
 extern faultHandler_general
 fgeneral:                         ;; 0x0D
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     mov rdi, rsp
     call faultHandler_general
     jmp HALT
@@ -281,6 +344,9 @@ fgeneral:                         ;; 0x0D
 extern faultHandler_pagefault
 fpagefault:                              ;; 0x0E
     cli
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     mov rdi, rsp
     call faultHandler_pagefault
     jmp HALT
@@ -291,6 +357,9 @@ funhandle_noerrcode:
     xor rax, rax
     push rax
 funhandle:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
     cli
     mov rdi, rsp
     call faultHandler_unhandledfault
@@ -319,6 +388,10 @@ PIC_RTC:    ; timer
     push r13
     push r14
     push r15
+
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
 
     mov rdi, rsp
     call tick
@@ -352,11 +425,142 @@ scheduler_before_restore:
 
 
 keyboard_handler:
-    in al, 0x60     ; scancode
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
 
-    mov dil, al     ; assuming that rdi is saved on iqr entry
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+
+    in al, 0x60
+    mov dil, al
     call keyboard_IRQ_handler
 
     mov al, 0x20
-    out 0x20, al    ; end of input
+    out 0x20, al
+
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
     iretq
+
+
+
+global jump_usermode
+jump_usermode:
+;   rdi - function address
+;   rsi - stack address
+;   rdi - args pointer
+    mov rcx, rdx
+
+    mov ax, (4 * 8) | 3     ; ring 3 data, bottom 2 bits set sets for ring 3
+    mov dx, ax
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+
+    mov rdx, rcx
+
+    ; set up iretq stack
+    push (4 * 8) | 3
+    push rsi
+    pushf
+    push (3 * 8) | 3
+    push rdi
+
+    mov rdi, rdx
+
+    iretq
+
+
+global isr_syscall
+extern syscall_dispatch
+isr_syscall:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+
+    mov r8, rdi
+    mov r9, rsi
+    mov r10, rdx
+    mov rdi, rax      ; syscall number
+    mov rsi, r8
+    mov rdx, r9
+    mov rcx, r10
+
+    push ax
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    pop ax
+
+    call syscall_dispatch
+    mov [rsp + 8*8], rax
+
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    iretq
+
+
+; MARK: Kernel Context
+global save_context
+save_context:
+    mov [rdi+0],  rbx
+    mov [rdi+8],  rbp
+    mov [rdi+16], r12
+    mov [rdi+24], r13
+    mov [rdi+32], r14
+    mov [rdi+40], r15
+    mov rax, [rsp]
+    mov [rdi+64], rax
+    lea rax, [rsp+8]
+    mov [rdi+48], rax
+    pushfq
+    pop rax
+    mov [rdi+56], rax
+    xor rax, rax
+    ret
+
+global restore_context
+restore_context:
+    mov rbx, [rdi+0]
+    mov rbp, [rdi+8]
+    mov r12, [rdi+16]
+    mov r13, [rdi+24]
+    mov r14, [rdi+32]
+    mov r15, [rdi+40]
+    mov rax, [rdi+56]
+    mov rcx, [rdi+64]
+    mov rsp, [rdi+48]
+    push rax
+    popfq
+    mov rax, rsi
+    jmp rcx
+

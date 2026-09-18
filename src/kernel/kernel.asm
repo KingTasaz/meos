@@ -8,6 +8,12 @@ extern KERNEL_virtualAddr;
 extern bss_start
 extern bss_end
 
+global gdt_info
+gdt_info:
+    dw 0            ; 0 (2)
+    dq 0            ; 2 (8)
+    dw 0            ; 10 (2)
+
 section .text
 
 %include "src/kernel/idt.asm"
@@ -65,6 +71,10 @@ Kernel_entrypoint:
 
     mov qword [KERNEL_virtualAddr], KERNEL_VIRT_ADDR
     mov qword [KERNEL_virtualBase], KERNEL_VIRT_BASE
+
+    sgdt [gdt_info]
+    str ax
+    mov word [gdt_info + 10], ax
 
     cli
 
@@ -381,6 +391,14 @@ set_text_colour:
 global test_task2
 test_task2:
     cli
+
+
+; C declaration: void flush_tss(void);
+global flush_tss
+flush_tss:
+	mov ax, (5 * 8) | 0 ; fifth 8-byte selector, symbolically OR-ed with 0 to set the RPL (requested privilege level).
+	ltr ax
+	ret
 
 HALT:
     .halt: hlt

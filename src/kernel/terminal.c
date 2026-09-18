@@ -5,12 +5,10 @@
 #include "disk.h"
 #include "keyboard.h"
 #include "kapi.h"
+#include "scheduler.h"
 
-#define USER_LOAD_ADDR 0x00400000   // user.ld
-static kernel_api_t kapi = {
-    .putc = putc,
-    .printf = printf
-};
+#define USER_LOAD_ADDR 0x00400000   // user.ld 
+#define USER_ARGS_ADDR 0x00500000   // pick any address outside the program's own range
 
 void cd(char* dir);
 
@@ -42,6 +40,9 @@ uint8_t cy;
 
 char input_buffer[128];
 uint64_t input_buffer_len = 0;
+
+static kernel_context_t launch_ctx;
+static int last_exit_code = 0;
 
 // Get cursor x and y from VGA port
 void get_cxcy(void)
@@ -156,6 +157,18 @@ void mls(void)
     }
 }
 
+
+
+
+void do_process_exit(int code)
+{
+    printf("exit: %d (%x)\n", code, &launch_ctx);
+    last_exit_code = code;
+    restore_context(&launch_ctx, 1);    // return to midway through launch()
+}
+
+
+// Launch an executable / program in USER mode
 void launch(inode_t* file)
 {
     if (!inode_getFlags(file, INODE_FLAG_EXECUTABLE)) {
@@ -172,8 +185,17 @@ void launch(inode_t* file)
     for (uint64_t i = 0; i < pages; i++) {
         uint64_t phys = alloc_page();   // assume success
         //printf("page: %x\n", phys);
-        map_page(USER_LOAD_ADDR + i * PAGE_SIZE, phys, PAGE_WRITE);
+        map_page(USER_LOAD_ADDR + i * PAGE_SIZE, phys, PAGE_WRITE | PAGE_USER);
     }
+
+    // Create stack
+    void* stack = kmalloc_flags(1024, PAGE_USER);
+    void* stack_top = (void*)((uint64_t)stack + 1024);
+
+    // Create args
+    void* args_phys_page = (void*)alloc_page();
+    map_page(USER_ARGS_ADDR, (uint64_t)args_phys_page, PAGE_WRITE | PAGE_USER);
+    //strncpy((char*)USER_ARGS_ADDR, args, PAGE_SIZE); // not passing args just yet
 
     // load program
     //printf("loading %d bytes...\n", file->size);
@@ -183,8 +205,18 @@ void launch(inode_t* file)
 
     // enter
     //printf("launching...\n");
-    int (*entry)(kernel_api_t* api, char* args) = (int (*)(kernel_api_t* api, char* args))USER_LOAD_ADDR;
-    int return_code = entry(&kapi, NULL);
+    //int (*entry)(kernel_api_t* api, char* args) = (int (*)(kernel_api_t* api, char* args))USER_LOAD_ADDR;
+    //int return_code = entry(&kapi, NULL);
+    void (*entry0)(char* args) = (void (*)(char* args))USER_LOAD_ADDR;
+
+    printf("launch context: %x\n", &launch_ctx);
+
+    if (save_context(&launch_ctx) == 0) {
+        // on first return:
+        jump_usermode(entry0, (void*)((uint64_t)stack + 1024), 0);
+        // ^^ halts until exit()
+    }
+    // on second return:
    
     // free memory
     //printf("freeing...\n");
@@ -192,8 +224,10 @@ void launch(inode_t* file)
         uint64_t phys = unmap_page(USER_LOAD_ADDR + i * PAGE_SIZE);
         free_page(phys);
     }
+    kfree(stack);
         
-    printf("\nProgram exitted with exit code %x (%d)\n", return_code, return_code);
+    //printf("\nProgram exitted with exit code %x (%d)\n", return_code, return_code);
+    printf("\nProgram exitted.\n");
 }
 
 void execute(void)

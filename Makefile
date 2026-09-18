@@ -1,6 +1,6 @@
 .PHONY: all clean .force-rebuild
 
-all: build/os.img build/bin/meow.bin
+all: build/os.img build/bin/meow.bin build/bin/upt.bin
 
 
 # --- Kernel ---
@@ -15,7 +15,7 @@ KERNEL_C_OBJS := $(patsubst src/kernel/%.c,build/%_c.o,$(KERNEL_C_SRCS))
 EMBED_ASSET_SRCS  := $(wildcard src/kernel/embed_staging/*)
 EMBED_ASSET_NAMES := $(notdir $(EMBED_ASSET_SRCS))
 
-EMBED_GENERATED_NAMES := meow.bin
+EMBED_GENERATED_NAMES := meow.bin upt.bin
 
 EMBED_NAMES := $(EMBED_ASSET_NAMES) $(EMBED_GENERATED_NAMES)
 EMBED_OBJS  := $(patsubst %,build/embed/%.o,$(EMBED_NAMES))
@@ -46,16 +46,21 @@ build/kernel.bin: build/kernel.elf
 
 # --- Embed Compilation ---
 
-# Meow C
+# Meow
 build/bin/meow.o: src/kernel/bin/meow.c .force-rebuild | build/bin
 	x86_64-elf-gcc $(USER_CFLAGS) -c $< -o $@
-
-# Meow ELF
 build/bin/meow.elf: build/bin/meow.o src/kernel/bin/user.ld
-	x86_64-elf-ld -Map=program.map -T src/kernel/bin/user.ld -o $@ build/bin/meow.o
-
-# Meow Binary
+	x86_64-elf-ld -T src/kernel/bin/user.ld -o $@ build/bin/meow.o
 build/bin/meow.bin: build/bin/meow.elf
+	x86_64-elf-objcopy -O binary $< $@
+
+
+# UPT
+build/bin/upt.o: src/kernel/bin/upt.c .force-rebuild | build/bin
+	x86_64-elf-gcc $(USER_CFLAGS) -c $< -o $@
+build/bin/upt.elf: build/bin/upt.o src/kernel/bin/user.ld
+	x86_64-elf-ld -T src/kernel/bin/user.ld -o $@ build/bin/upt.o
+build/bin/upt.bin: build/bin/upt.elf
 	x86_64-elf-objcopy -O binary $< $@
 
 
@@ -70,6 +75,8 @@ build/embed_staging/%: src/kernel/embed_staging/% | build/embed_staging
 
 # Generated binaries: copy the build output into embed_staging
 build/embed_staging/meow.bin: build/bin/meow.bin | build/embed_staging
+	cp $< $@
+build/embed_staging/upt.bin: build/bin/upt.bin | build/embed_staging
 	cp $< $@
 
 # generate linkable symbols for each embedded file

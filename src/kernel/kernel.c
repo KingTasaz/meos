@@ -24,6 +24,8 @@ bool_t numOutputIsColoured = true;
 
 bool_t isPanic = false;
 
+tss_t* TSS = 0;
+
 
 void halt(void)
 {
@@ -474,6 +476,20 @@ void faultHandler_unhandledfault(PageFaultFrame* frame)
 }
 
 
+void userfaultHandler_basic(void)
+{
+    VGA_KernelFaultEntry();
+    
+    printf("User Fault\n");
+
+    VGA_KernelFaultExit();
+}
+
+
+void function(void) {
+    while (1) {}
+}
+
 
 // MARK: Kernel Entry
 void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t kernel_size)
@@ -545,10 +561,49 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     printf("test sector: %d\n", test_sector);
     free_sector(test_sector);
 
-    printf("\nKernel Boot Completed\n");
-
     //printf("Press any key to continue...\n");
     //getchar();
+
+    // Get GDT and TSS
+    printf("a: %d, GDT: %x, TSS: +%x\n", gdt_info.a, gdt_info.GDTaddr, gdt_info.TSSoffset);
+    uint64_t* gdt = (uint64_t*)gdt_info.GDTaddr;
+    printf("%x %x\n", gdt[0], gdt[1]);
+
+    uint8_t* desc = (uint8_t *)gdt_info.GDTaddr + gdt_info.TSSoffset;
+
+    printf("Tss description at: %x\n", desc);
+
+    /*
+    >> 0:  0x12345678abcdefgh
+    >> 16: 0x000012345678abcd
+    >> 24: 0x00000012345678ab
+    >> 32: 0x0000000012345678
+
+    (+0)  xxxx     (4B 16b) 
+    (+4)  efgh     (4)
+    (+8)  cd       (2B  8b)
+    (+10) xx       (2)
+    (+12) 0x       (2)
+    (+14) ab       (2)
+    (+16) 12345678 (8B 32b)
+    (+24) 0        (8)
+    */
+
+    uint64_t addr = 0;
+    addr |= (uint64_t)*(uint16_t *)(desc + 2);  // base 15:0
+    addr |= (uint64_t)*(uint8_t  *)(desc + 4) << 16; // base 23:16
+    addr |= (uint64_t)*(uint8_t  *)(desc + 7) << 24; // base 31:24
+    addr |= (uint64_t)*(uint32_t *)(desc + 8) << 32; // base 63:32
+    TSS = (tss_t*)(addr);
+    
+    printf("A %x\n", TSS);
+
+    // Set TSS Stack
+    void* kstack = kmalloc(4096);
+    TSS->RSP0 = (uint64_t)kstack + 4096;
+
+    //halt();
+    printf("\nKernel Boot Completed\n");
 
     terminal_init();
     
