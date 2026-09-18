@@ -26,4 +26,7 @@ bool_t isprintable(char ascii);
 // Halts until one is pressed.
 char getchar(void);
 
+// Clear character buffer
+void clearchar(void);
+
 #endif

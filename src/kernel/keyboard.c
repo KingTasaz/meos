@@ -19,12 +19,17 @@ bool_t alt = false;
 char getchar(void)
 {
     while (keyboard_read == keyboard_write)
-        asm volatile ("hlt");
+        asm volatile ("hlt");   // be prepared if this ends up halting ALL processes and not just the caller
 
     char c = keyboard_buffer[keyboard_read++];
     keyboard_read %= KEYBOARD_BUFFER_SIZE;
 
     return c;
+}
+
+void clearchar(void)
+{
+    keyboard_read = keyboard_write;
 }
 
 bool_t isnum(char ascii) {

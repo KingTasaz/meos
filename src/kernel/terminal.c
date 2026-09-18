@@ -178,6 +178,8 @@ void launch(inode_t* file)
         return;
     }
 
+    clearchar();
+
     //newline();
 
     // allocate space for program
