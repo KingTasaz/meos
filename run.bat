@@ -1,1 +1,1 @@
-qemu-system-x86_64 -drive format=raw,file=build/os.img -m 128
+qemu-system-x86_64 -drive format=raw,file=build/os.img -m 128 -debugcon stdio -global isa-debugcon.iobase=0xe9

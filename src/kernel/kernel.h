@@ -61,6 +61,10 @@ extern uint32_t get_cursor_pos(void);
 extern void set_cursor_pos(uint8_t x, uint8_t y);
 extern void flush_tss(void);
 
+void debug_putc(char c);
+void debug_print(const char* s);
+void debug_hex(uint32_t v);
+
 extern uint64_t KERNEL_virtualBase;
 extern uint64_t KERNEL_virtualAddr;
 extern bool_t isPanic;

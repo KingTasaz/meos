@@ -64,10 +64,14 @@ global set_text_colour
 
 Kernel_entrypoint:
 ; On entry, rdi and rsi contain memory information collection from stage2
-; rcx is the number of sectors that the kernel takes up
+; rdx is the number of sectors that the kernel takes up
     push rdi    ; pushing them to the stack here so they are ready as inputs for kernel_main
     push rsi    ; without worrying about the registers being overwritten
     push rdx
+    push r8
+
+    mov al, 'K'
+    call debug_putc
 
     mov qword [KERNEL_virtualAddr], KERNEL_VIRT_ADDR
     mov qword [KERNEL_virtualBase], KERNEL_VIRT_BASE
@@ -102,6 +106,8 @@ Kernel_entrypoint:
     call print
     call newline
 
+
+    pop rcx
     pop rdx
     pop rsi
     pop rdi
@@ -417,3 +423,22 @@ finish_exit_switcher:
 HALT:
     .halt: hlt
     jmp .halt
+
+
+debug_putc:
+; al = character
+    out 0xE9, al
+    ret
+
+debug_print:
+; si = pointer to null-terminated string
+    push ax
+.loop:
+    lodsb
+    test al, al
+    jz .done
+    out 0xE9, al
+    jmp .loop
+.done:
+    pop ax
+    ret

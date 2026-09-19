@@ -6,6 +6,7 @@
 #include "disk.h"
 #include "embedded.h"
 #include "terminal.h"
+#include "graphics.h"
 
 // MARK: Data
 uint64_t KERNEL_virtualBase;
@@ -145,6 +146,14 @@ void printf(const char* __restrict__ format, ...)
     __builtin_va_end(args);
 }
 
+
+void debug_putc(char c) { outb((uint8_t)c, 0xE9); }
+void debug_print(const char* s) { while (*s) debug_putc(*s++); }
+void debug_hex(uint32_t v) {
+    const char* hex = "0123456789ABCDEF";
+    for (int i = 28; i >= 0; i -= 4)
+        debug_putc(hex[(v >> i) & 0xF]);
+}
 
 
 
@@ -492,13 +501,17 @@ void function(void) {
 
 
 // MARK: Kernel Entry
-void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t kernel_size)
+void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t kernel_size, graphics_info_t* graphics_info)
 {
+    debug_putc('k');
+
+    memory_init(memory_map, memory_map_count, kernel_size);
+    graphics_init(graphics_info);
+
     set_text_colour(col_cyan);
     printf("===== MEOS is Loading =====\n");
     set_text_colour(col_white);
 
-    memory_init(memory_map, memory_map_count, kernel_size);
 
     printf("Format Test 1\n");
     // printf("Format Test 2: %c\n", 'a');

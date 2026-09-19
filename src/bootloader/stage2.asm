@@ -61,8 +61,8 @@ stage2_entrypoint:
     ; load kernel
     xor eax, eax
     ;mov [disk], dl
-    ;mov ax, (stage2_end-stage1_start)/512 ; ax: start sector
-    mov ax, 4
+    mov ax, KERNEL_START_SECTOR
+    ;mov ax, 4
     mov cx, KERNEL_SECTORS & 0xFFFF   ; cx: number of sectors to read
     mov bx, 0                    ; bx: offset of buffer
     mov dx, KERNEL_LOAD_ADDR / 16                            ; dx: segment of buffer
@@ -92,6 +92,12 @@ stage2_entrypoint:
     mov si, pic_message
     call Real_mode_println
     call Remap_PIC
+
+    call Setup_graphics
+
+    mov al, byte [vbe_ok]
+    add al, 65
+    call debug_putc
 
     mov si, disk_jump_message
     call Real_mode_println
@@ -153,7 +159,83 @@ get_memory_map:
     hlt
 
 
+
+
+; MARK: Graphics
+VBE_MODE_BUFFER equ 0x0500      ; 256-byte scratch buffer, low memory
+VBE_MODE_NUM    equ 0x4118      ; 1024x768, 32bpp; bit 14 (0x4000) requests a Linear Framebuffer
+
+; results, picked up by the kernel later
+graphics_data:
+    vbe_fb_phys   dd 0
+    vbe_fb_pitch  dd 0
+    vbe_width     dw 0
+    vbe_height    dw 0
+    vbe_bpp       db 0
+    vbe_ok        db 0
+
+Setup_graphics:
+    xor ax, ax
+    mov es, ax
+    mov di, VBE_MODE_BUFFER
+
+    ; Get Mode Info
+    mov cx, VBE_MODE_NUM
+    mov ax, 0x4F01
+    int 0x10
+    cmp ax, 0x004F
+    jne .fail
+
+    ; Set VBE Mode
+    mov bx, VBE_MODE_NUM
+    mov ax, 0x4F02
+    int 0x10
+    cmp ax, 0x004F
+    jne .fail
+
+    xor ax, ax
+    mov es, ax
+
+    ; Pull the fields the kernel will need out of the returned ModeInfoBlock
+    movzx eax, word [es:VBE_MODE_BUFFER + 0x10]   ; BytesPerScanLine
+    mov [vbe_fb_pitch], eax
+    mov ax,  [es:VBE_MODE_BUFFER + 0x12]          ; XResolution
+    mov [vbe_width], ax
+    mov ax,  [es:VBE_MODE_BUFFER + 0x14]          ; YResolution
+    mov [vbe_height], ax
+    mov al,  [es:VBE_MODE_BUFFER + 0x19]          ; BitsPerPixel
+    mov [vbe_bpp], al
+    mov eax, [es:VBE_MODE_BUFFER + 0x28]          ; framebuffer physical address
+    mov [vbe_fb_phys], eax
+
+    mov byte [vbe_ok], 1
+    ret
+
+.fail:
+    mov byte [vbe_ok], 0
+    ret
+
+
 %include "src/bootloader/a20.asm"
 %include "src/bootloader/paging.asm"
 %include "src/bootloader/interrupts.asm"
 %include "src/bootloader/longmode.asm"
+
+
+debug_putc:
+; al = character
+    out 0xE9, al
+    ret
+
+debug_print:
+; si = pointer to null-terminated string
+    push ax
+.loop:
+    lodsb
+    test al, al
+    jz .done
+    out 0xE9, al
+    jmp .loop
+.done:
+    pop ax
+    ret

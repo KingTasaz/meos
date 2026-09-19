@@ -61,8 +61,11 @@ HIGH_KERNEL:
     mov rax, cr3        ; flush TLB
     mov cr3, rax
 
+    
+
     mov rdi, MEMORY_MAP + KERNEL_VIRT_BASE
     movzx rsi, word [memory_map_count + KERNEL_VIRT_BASE]
     mov rdx, KERNEL_SECTORS
     mov rax, KERNEL_ENTRY
+    lea r8, [rel graphics_data]   ; graphics pointer
     jmp rax
