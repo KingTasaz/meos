@@ -63,6 +63,7 @@ uint64_t tick(interrupt_frame_t* frame)
 
         currentProgram = nextProgram;
         TSS->RSP0 = currentProgram->kernel_stack_top;
+        asm volatile ("mov %0, %%cr3" :: "r"(currentProgram->cr3) : "memory");
 
         switches++;
         return currentProgram->rsp;
@@ -110,6 +111,7 @@ void scheduler_init(void)
     kernel->priority = 0;
     kernel->alive = true;
     kernel->exit_code = 0;
+    kernel->cr3 = 0xB000;
 
     currentProgram = kernel;
     pArray[0][0] = kernel;
@@ -183,12 +185,16 @@ static void remove_from_priority_array(program_t* prog)
 
 // clean up all memory used by the function  
 // must be its own function because otherwise it deletes the memory that is currently running
-__attribute__((noinline)) void finish_exit(void* kernel_stack, void* user_stack, uint64_t page_count, uint64_t args_page)
+__attribute__((noinline)) void finish_exit(void* kernel_stack, uint64_t user_stack, uint64_t page_count, uint64_t args_page)
 {
+    // TODO: This does not delete the mapped page tables (pdpt pd pt) and only removes an entry from them
+    // this is a memory leak and i will fix it later
+
     unmap_page(USER_ARGS_ADDR);
     free_page(args_page);
     kfree(kernel_stack);
-    kfree(user_stack);
+    unmap_page(USER_STACK_ADDR);
+    free_page(user_stack);
     for (uint64_t i = 0; i < page_count; i++) {
         uint64_t phys = unmap_page(USER_LOAD_ADDR + i * PAGE_SIZE);
         free_page(phys);
@@ -197,6 +203,7 @@ __attribute__((noinline)) void finish_exit(void* kernel_stack, void* user_stack,
     program_t* next = pick_next_program();
     currentProgram = next;
     TSS->RSP0 = next->kernel_stack_top;
+    asm volatile ("mov %0, %%cr3" :: "r"(next->cr3) : "memory");
 
     switch_to_task(next->rsp);
 }
@@ -213,19 +220,20 @@ void do_process_exit(int code)
     remove_from_priority_array(dying);
 
     void* kstack   = dying->kernel_stack;
-    void* ustack   = dying->user_stack;
+    uint64_t ustack = dying->user_stack;
     uint64_t pcount = dying->page_count;
     uint64_t apage  = dying->args_page;
 
     void* new_top = exit_scratch_stack + sizeof(exit_scratch_stack);
 
-    finish_exit_switcher((uint64_t)kstack, (uint64_t)ustack, pcount, apage, (uint64_t)new_top);
+    finish_exit_switcher((uint64_t)kstack, ustack, pcount, apage, (uint64_t)new_top);
     // ^ noreturn
 }
 
 
 program_t* create_program(inode_t* file)
 {
+
     // Ensure executable
     if (!inode_getFlags(file, INODE_FLAG_EXECUTABLE))
         return NULL;
@@ -240,6 +248,16 @@ program_t* create_program(inode_t* file)
     program->id = id;
 
 
+    // create program space
+    asm volatile ("cli");
+
+    uint64_t new_cr3 = create_address_space();
+
+    uint64_t old_cr3;
+    asm volatile ("mov %%cr3, %0" : "=r"(old_cr3));
+    asm volatile ("mov %0, %%cr3" :: "r"(new_cr3) : "memory");
+
+
     // allocate program memory
     uint64_t pages = (file->size + PAGE_SIZE - 1) / PAGE_SIZE;
     for (uint64_t i = 0; i < pages; i++) {
@@ -248,8 +266,9 @@ program_t* create_program(inode_t* file)
     }
 
     // allocate user stack
-    void* stack = kmalloc_flags(1024, PAGE_WRITE | PAGE_USER);
-    void* stack_top = (void*)((uint64_t)stack + 1024);
+    uint64_t stack_phys = alloc_page();
+    map_page(USER_STACK_ADDR, stack_phys, PAGE_WRITE | PAGE_USER);
+    void* stack_top = (void*)(USER_STACK_ADDR + PAGE_SIZE);
 
     // allocate kernel stack
     void* kstack = kmalloc(1024);
@@ -284,19 +303,25 @@ program_t* create_program(inode_t* file)
     program->kernel_stack_top = kstack_top;
     program->alive = true;
     program->exit_code = 0;
+    program->cr3 = new_cr3;
 
     program->page_count = pages;
-    program->user_stack = stack;
+    program->user_stack = stack_phys;
     program->args_page = (uint64_t)args_phys_page;
 
     // insert into priority level (start program)
     bool_t slotted = setNewProgramPriority(program, 2);
 
+    // restore current paging
+    asm volatile ("mov %0, %%cr3" :: "r"(old_cr3) : "memory");
+
+    asm volatile ("sti");
+
     return program; 
 }
 
 
-// Handles user syscalls
+// MARK: Syscalls
 uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
     //printf("syscall %d %d %d %d\n", num, a1, a2, a3);
@@ -310,6 +335,9 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
         case SYS_EXIT:
             do_process_exit((int)a1);   // see below — this one doesn't return normally
             return 0;                   // unreachable
+        case SYS_DELAY:
+            delay(a1);
+            return 0;
         default:
             return (uint64_t)-1;
     }

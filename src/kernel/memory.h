@@ -55,4 +55,6 @@ static inline void* kmalloc(uint64_t size) { return kmalloc_flags(size, 0); }
 // Free a chunk of virtual memory from the heap
 void kfree(void* ptr);
 
+uint64_t create_address_space(void);
+
 #endif

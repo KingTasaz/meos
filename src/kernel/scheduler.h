@@ -80,6 +80,10 @@ void delay(uint64_t milliseconds);
 
 
 // MARK: Context Switching
+#define USER_LOAD_ADDR 0x00400000   // user.ld 
+#define USER_ARGS_ADDR 0x00500000
+#define USER_STACK_ADDR 0x00600000
+
 typedef struct task_t {
     uint64_t rsp;
 } task_t;
@@ -99,9 +103,10 @@ typedef struct program_t {
 	bool_t alive;				// whether the program is still running
 	int exit_code;
 	kernel_context_t return_context;
+	uint64_t cr3;				// pml4 mapping
 
 	uint64_t page_count;
-	void* user_stack;
+	uint64_t user_stack;
 	void* kernel_stack;			// private ring0 stack
 	uint64_t kernel_stack_top;
 	uint64_t args_page;

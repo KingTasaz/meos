@@ -21,7 +21,7 @@ uint64_t memusgtrckr_kernel_reserved = 0;
 uint64_t memusgtrckr_allocated = 0;
 
 //                                 0xFFFFFFFF90000000
-static const uint64_t heap_start = 0xF40000000;
+static const uint64_t heap_start = 0xFFFFFFFF40000000;
 static uint64_t heap_current = heap_start;
 
 static inline void bitmap_set(uint64_t page)
@@ -265,6 +265,27 @@ void _unmap_page_failure(void)
     halt();
 }
 
+static inline uint64_t* current_pml4(void)
+{
+    uint64_t cr3;
+    asm volatile ("mov %%cr3, %0" : "=r"(cr3));
+    return (uint64_t*)(KERNEL_virtualBase + (cr3 & ~0xFFFULL));
+}
+
+uint64_t create_address_space(void)
+{
+    uint64_t new_pml4_phys = alloc_page();
+    uint64_t* new_pml4 = (uint64_t*)(KERNEL_virtualBase + new_pml4_phys);
+    memset((char*)new_pml4, 0, PAGE_SIZE);
+
+    // copy kernel mapping into new space
+    uint64_t* master_pml4 = (uint64_t*)(KERNEL_virtualBase + 0xB000);
+    uint64_t kidx = (KERNEL_virtualBase >> 39) & 0x1FF;
+    new_pml4[kidx] = master_pml4[kidx];
+
+    return new_pml4_phys;   // cr3
+}
+
 void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
 {
     uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
@@ -272,7 +293,7 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
     uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
     uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
 
-    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
+    uint64_t* const pml4 = current_pml4();
     uint64_t* pdpt;
     uint64_t* pd;
     uint64_t* pt;
@@ -358,7 +379,7 @@ uint64_t getPhysicalAddress(uint64_t virtualAddress)
     uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
     uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
 
-    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
+    uint64_t* const pml4 = current_pml4();
     uint64_t* pdpt;
     uint64_t* pd;
     uint64_t* pt;
@@ -396,7 +417,7 @@ uint64_t unmap_page(uint64_t virtualAddress)
     uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
     uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
 
-    uint64_t* const pml4 = (uint64_t*)PML4_VIRTUAL;
+    uint64_t* const pml4 = current_pml4();
     uint64_t* pdpt;
     uint64_t* pd;
     uint64_t* pt;

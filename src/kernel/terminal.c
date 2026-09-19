@@ -174,7 +174,8 @@ void launch(inode_t* file)
 
     int code = program->exit_code;
 
-    printf("Program exitted with code %d\n", code);
+    printf("\nProgram exitted with code %d\n", code);
+    newline();
 }
 
 void execute(void)

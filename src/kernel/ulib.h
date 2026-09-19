@@ -29,4 +29,9 @@ static inline void exit(int code)
     __builtin_unreachable();
 }
 
+static inline void tdelay(uint64_t milliseconds)
+{
+    asm volatile ("int $0x80" :: "a"(SYS_DELAY), "D"(milliseconds));
+}
+
 #endif

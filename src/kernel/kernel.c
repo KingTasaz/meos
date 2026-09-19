@@ -607,6 +607,8 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     
     scheduler_init();
 
+    inode_t* upt = get_file(NULL, "/bin/upt");
+
     terminal_init();
 
     halt();
