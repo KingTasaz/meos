@@ -643,6 +643,20 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 
     debug_putc('R');
 
+
+    memstat_t pac;
+    memstat(&pac);
+    debug_putc('\n');
+    debug_print("Mem Total: ");
+    debug_hex(pac.total);
+    debug_putc('\n');
+    debug_print("Mem Used: ");
+    debug_hex(pac.used);
+    debug_putc('\n');
+    debug_print("Mem Reserved: ");
+    debug_hex(pac.reserved);
+
+
     terminal_init();
 
     halt();

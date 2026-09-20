@@ -26,6 +26,9 @@ void graphics_init(graphics_info_t* info)
     size = (uint64_t)info->fb_pitch * info->height;
     uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
 
+    bitmap_flood(info->fb_phys, info->fb_phys + pages, 0xFF);
+    external_allocation(size);
+
     debug_hex((uint32_t)pages);
     debug_putc('\n');
 

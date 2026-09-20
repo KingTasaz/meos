@@ -4,7 +4,7 @@
 #	Current Major Goal:		
 #							Window Management
 #
-# [ ] - tell memory when pages are used beyond its initial assumptions (e.g. graphics.h)
+# [x] - tell memory when pages are used beyond its initial assumptions (e.g. graphics.h)
 # [ ] - give graphics.c a function to create a new framebuffer (might require alloc_page optimizations)
 # [ ] - give terminal.c functionality to manage the kernel terminal framebuffer
 #        -> keep track of cursor position

@@ -249,6 +249,17 @@ uint64_t alloc_page(void)
 }
 
 
+void external_allocation(uint64_t bytes)
+{
+    memusgtrckr_allocated += bytes;
+}
+
+void external_deallocation(uint64_t bytes)
+{
+    memusgtrckr_allocated -= bytes;
+}
+
+
 void free_page(uint64_t page)
 {
     if (!page)

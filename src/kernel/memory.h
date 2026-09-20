@@ -26,6 +26,13 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size);
 
 void print_all_memory_maps(void);
 
+// Lazily fill all bitmap pages in a region  
+// may end up filling less than desired? or more.
+void bitmap_flood(uint64_t startpage, uint64_t endpage, byte data);
+
+void external_allocation(uint64_t bytes);
+void external_deallocation(uint64_t bytes);
+
 // Attempt to allocate a 4 KiB page of ram  
 // Returns NULL on failure
 uint64_t alloc_page(void);
