@@ -656,7 +656,6 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     debug_print("Mem Reserved: ");
     debug_hex(pac.reserved);
 
-
     terminal_init();
 
     halt();

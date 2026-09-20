@@ -20,10 +20,14 @@ uint64_t bitmapSize;
 uint64_t memusgtrckr_kernel_reserved = 0;
 uint64_t memusgtrckr_allocated = 0;
 
+// store previous allocated page location and start searching from there
+uint64_t alloc_optiz1 = 0;
+
 //                                 0xFFFFFFFF90000000
 static const uint64_t heap_start = 0xFFFFFFFF40000000;
 static uint64_t heap_current = heap_start;
 
+// MARK: Bitmaps
 static inline void bitmap_set(uint64_t page)
 {
     page_bitmap[page / 8] |= (1 << (page % 8));
@@ -48,6 +52,7 @@ uint8_t bitmap_test(uint64_t page)
     return page_bitmap[page / 8] & (1 << (page % 8));
 }
 
+// MARK: Init
 __attribute__((optimize("O0")))
 void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
 {
@@ -152,9 +157,11 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     printf("Bitmap set.\n");
 
     printf("Testing Page Allocation...\n");
+    debug_putc('A');
     uint64_t a = alloc_page();
     uint64_t b = alloc_page();
     uint64_t c = alloc_page();
+    debug_putc('a');
 
     printf("A: %x\n", a);
     printf("B: %x\n", b);
@@ -215,6 +222,7 @@ void print_all_memory_maps(void)
     }
 }
 
+// MARK: Pages
 uint64_t alloc_page(void)
 {
     // A possibly later optimization:
@@ -232,13 +240,19 @@ uint64_t alloc_page(void)
 
     // keep note of how long before fragmentation becomes a problem
 
-    for (uint64_t page = 0; page < pageCount; page++)
+    uint64_t max = alloc_optiz1 ? alloc_optiz1 - 1 : pageCount;
+
+    for (uint64_t page = alloc_optiz1; page != max; page++)
     {
+        if (page > pageCount)
+            page = 0;
+
         if (!bitmap_test(page))
         {
             bitmap_set(page);
             uint64_t physical = page * PAGE_SIZE;
             memusgtrckr_allocated += PAGE_SIZE;
+            alloc_optiz1 = page;
             return physical;
         }
     }

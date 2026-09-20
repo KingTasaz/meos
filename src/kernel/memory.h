@@ -61,6 +61,25 @@ static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
     asm volatile ("rep stosl" : "+D"(dst), "+c"(count) : "a"(value) : "memory");
 }
 
+static inline void fast_memcpy32(uint32_t* dst, uint32_t* src, uint64_t count)
+{
+    asm volatile ("rep movsl" : "+D"(dst), "+S"(src), "+c"(count) :: "memory");
+}
+
+static inline void fast_memcpy32_backward(uint32_t* dst, const uint32_t* src, uint64_t count)
+{
+    dst += count - 1;
+    src += count - 1;
+    asm volatile (
+        "std\n"
+        "rep movsl\n"
+        "cld\n"
+        : "+D"(dst), "+S"(src), "+c"(count)
+        :
+        : "memory"
+    );
+}
+
 
 void* kmalloc_flags(uint64_t size, uint64_t flags);
 
