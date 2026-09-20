@@ -7,6 +7,7 @@
 #include "keyboard.h"
 #include "terminal.h"
 #include "disk.h"
+#include "graphics.h"
 
 #define TASK_STACK_SIZE PAGE_SIZE
 #define TASK_STACK_BASE 0xFFFFFFFF90000000ULL
@@ -335,7 +336,7 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 
     switch (num) {
         case SYS_PUTC:
-            putc((char)a1);
+            tputc((char)a1);
             return 0;
         case SYS_GETCHAR:
             return (uint64_t)getchar();

@@ -27,8 +27,17 @@ void graphics_init(graphics_info_t* info);
 
 
 // Screen Functionality
-void put_pixel(uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b);
+void put_pixel(uint32_t* buffer, uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b);
 void flood_screen(uint8_t r, uint8_t g, uint8_t b);
+
+// putc to terminal buffer
+void tputc(char c);
+void tnewline(void);
+void tscroll(void);
+void tcursor_return(void);
+void tclear_line(void);
+void tset_text_colour(uint32_t colour);
+void tclear_screen(void);
 
 
 // Create a new framebuffer that the graphics engine  

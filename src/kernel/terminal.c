@@ -6,6 +6,7 @@
 #include "keyboard.h"
 #include "kapi.h"
 #include "scheduler.h"
+#include "graphics.h"
 
 void cd(char* dir);
 
@@ -175,12 +176,12 @@ void launch(inode_t* file)
     int code = program->exit_code;
 
     printf("\nProgram exitted with code %d\n", code);
-    newline();
+    tnewline();
 }
 
 void execute(void)
 {
-    newline();
+    tnewline();
     set_cursor_pos(-1, -1);
 
     char command[64] = {0};
@@ -219,7 +220,7 @@ void execute(void)
     }
     else if (!strncmp(command, "mls", 64)) {
         mls();
-        newline();
+        tnewline();
         return;
     }
 
@@ -268,34 +269,36 @@ void execute(void)
         return;
 
     printf("Command not found: %s\n", command);
-    newline();
+    tnewline();
     return;
 }
 
 void prompt(void)
 {
-    newline();
+    tnewline();
     while (1) {
-        cursor_return();
+        tcursor_return();
+        tclear_line();
         //clear_line();
-        set_text_colour(col_white);
+        tset_text_colour(col_white);
 
-        putc('@');
+        tputc('@');
         for (uint64_t i = 0; i < cwd_path_level; i++)
             printf("%s/", cwd_path[i]);
-        putc('>');
-        putc(' ');
+        tputc('>');
+        tputc(' ');
 
         for (uint8_t i = 0; i < input_buffer_len; i++) {
-            putc(input_buffer[i]); cx++;
+            tputc(input_buffer[i]); cx++;
         }
 
-        get_cxcy();
-        set_cursor_pos(cx, cy);
+        //get_cxcy();
+        //set_cursor_pos(cx, cy);
 
-        putc(' ');
+        tputc(' ');
 
         // wait for character
+        draw_screen_framebuffer();
         char c = getchar();
 
         if (c == KEY_BACKSPACE && input_buffer_len) {
@@ -312,7 +315,7 @@ void prompt(void)
         if (!isprintable(c))
             continue;
 
-        if (input_buffer_len < 256 && cx < 78)
+        if (input_buffer_len < 60)
             input_buffer[input_buffer_len++] = c;
     }
 }
@@ -320,15 +323,18 @@ void prompt(void)
 
 void terminal_init(void)
 {
-    clear_screen();
+    tclear_screen();
 
     bin_dir = get_file(NULL, "/bin");
     usr_bin_dir = get_file(NULL, "/usr/bin");
 
-    newline();
-    set_text_colour(col_cyan);
+    tnewline();
+    tset_text_colour(col_cyan);
     for (uint8_t i = 0; i < 10; i++)
         printf(art[i]);
+
+    //printf("QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm1234567890!@#$%%^&*()\n");
+    draw_screen_framebuffer();
 
     cd("/");
     prompt();

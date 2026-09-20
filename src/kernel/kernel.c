@@ -13,12 +13,12 @@ uint64_t KERNEL_virtualBase;
 uint64_t KERNEL_virtualAddr;
 
 // Colours
-byte col_white = 0x0F;
-byte col_red = 0x04;
-byte col_green = 0x0A;
-byte col_blue = 0x09;
-byte col_yell = 0x0E;
-byte col_cyan = 0x0B;
+uint32_t col_white = 0xFFFFFF;
+uint32_t col_red = 0xFF0000;
+uint32_t col_green = 0x00FF00;
+uint32_t col_blue = 0x8888FF;
+uint32_t col_yell = 0xFFFF00;
+uint32_t col_cyan = 0x00FFFF;
 
 bool_t hexOutputIsColoured = true;
 bool_t numOutputIsColoured = true;
@@ -44,7 +44,7 @@ char numbers[] = "0123456789";
 void print_num(int num)
 {
     if (numOutputIsColoured)
-        set_text_colour(col_blue);
+        tset_text_colour(col_blue);
 
     int rem;
 
@@ -52,7 +52,7 @@ void print_num(int num)
     int count = 0;
 
     if (num < 0) {
-        putc('-');
+        tputc('-');
         num = num * -1;
     }
 
@@ -63,25 +63,25 @@ void print_num(int num)
     } while (num && count < 10);
 
     while (--count >= 0)
-        putc(buffer[count]);
+        tputc(buffer[count]);
 
     if (numOutputIsColoured)
-        set_text_colour(col_white);
+        tset_text_colour(col_white);
 }
 
 char hexdigits[] = "0123456789ABCDEF";
 void print_hex(uint64_t hex)
 {
     if (hexOutputIsColoured)
-        set_text_colour(col_yell);
+        tset_text_colour(col_yell);
 
     uint64_t rem;
 
     char buffer[16];
     int count = 0;
 
-    putc('0');
-    putc('x');
+    tputc('0');
+    tputc('x');
 
     do {
         rem = hex % 16;
@@ -90,16 +90,16 @@ void print_hex(uint64_t hex)
     } while (hex && count < 16);
 
     while (--count >= 0)
-        putc(buffer[count]);
+        tputc(buffer[count]);
 
     if (hexOutputIsColoured)
-        set_text_colour(col_white);
+        tset_text_colour(col_white);
 }
 
 void println(const char* string)
 {
     for (const char* p = string; *p; p++)
-        putc(*p);
+        tputc(*p);
 }
 
 
@@ -111,7 +111,7 @@ void printf(const char* __restrict__ format, ...)
     for (const char* p = format; *p; p++)
     {
         if (*p != '%') {
-            putc(*p);
+            tputc(*p);
             continue;
         }
 
@@ -130,7 +130,7 @@ void printf(const char* __restrict__ format, ...)
                 break;
 
             case 'c':   // char
-                putc((char)__builtin_va_arg(args, int));
+                tputc((char)__builtin_va_arg(args, int));
                 break;
 
             case 's':   // string
@@ -138,7 +138,7 @@ void printf(const char* __restrict__ format, ...)
                 break;
 
             case '%':
-                putc('%');
+                tputc('%');
                 break;
         }
     }
@@ -167,11 +167,11 @@ void VGA_KernelFaultEntry(void)
 
     if (!faultHandled)
     {
-        newline();
-        newline();
+        tnewline();
+        tnewline();
         printf("During the handling of that error, another error occured:\n");
-        newline();
-        newline();
+        tnewline();
+        tnewline();
         return;
     }
 
@@ -180,18 +180,18 @@ void VGA_KernelFaultEntry(void)
 
     hexOutputIsColoured = false;
     numOutputIsColoured = false;
-    newline();
-    newline();
-    set_text_colour(col_red);
+    tnewline();
+    tnewline();
+    tset_text_colour(col_red);
     printf("================ KERNEL PANIC ================\n");
-    newline();
+    tnewline();
     printf("The kernel encountered an unrecoverable error.\n");
-    newline();
+    tnewline();
 }
 
 void VGA_KernelFaultExit(void)
 {
-    newline();
+    tnewline();
     printf("==============================================\n");
 
     faultHandled = true;
@@ -205,7 +205,7 @@ void faultHandler_divideError(PageFaultFrame* frame)        // 0x00 (0)
     printf("DIVIDE ERROR (#DE)\n");
     printf("Attempted to perform an illegal division operation\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -223,7 +223,7 @@ void faultHandler_debug(PageFaultFrame* frame)        // 0x01 (1)
     printf("DEBUG EXCEPTION (#DB)\n");
     printf("If you managed to trigger this then please tell me how\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -239,7 +239,7 @@ void faultHandler_nmi(PageFaultFrame* frame)        // 0x02 (2)
     printf("NMI (NMI)\n");
     printf("Nonmaskable External Interrupt\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -255,7 +255,7 @@ void faultHandler_breakpoint(PageFaultFrame* frame)        // 0x03 (3)
     printf("BREAKPOINT (#BP)\n");
     printf("int3\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -272,7 +272,7 @@ void faultHandler_overflow(PageFaultFrame* frame)        // 0x04 (4)
     printf("OVERFLOW (#OF)\n");
     printf("into\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -288,7 +288,7 @@ void faultHandler_bound(PageFaultFrame* frame)        // 0x05 (5)
     printf("BOUND RANGE EXCEEDED (#BR)\n");
     printf("bound\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -304,7 +304,7 @@ void faultHandler_opcode(PageFaultFrame* frame)        // 0x06 (6)
     printf("OPCODE (#UD)\n");
     printf("Attempted to call Undefined or Reserved opcode\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -320,7 +320,7 @@ void faultHandler_nomath(PageFaultFrame* frame)        // 0x07 (7)
     printf("DEVICE NOT AVAILABLE (#NM)\n");
     printf("No math Coprocessor (lowkey just quit atp)\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -336,7 +336,7 @@ void faultHandler_doublefault(PageFaultFrame* frame)        // 0x08 (8)
     printf("DOUBLE FAULT (#DF)\n");
     printf("Unable to handle fault\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -352,7 +352,7 @@ void faultHandler_overrun(PageFaultFrame* frame)        // 0x09 (9)
     printf("SEGMENT OVERRUN ()\n");
     printf("Coprocessor Segment Overrun (via floating point instructions)\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:       **%x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -368,7 +368,7 @@ void faultHandler_tss(PageFaultFrame* frame)        // 0x0A (10)
     printf("INVALID TSS (#TS)\n");
     printf("Invalid Task Switch or TSS Access\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:         %x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -384,7 +384,7 @@ void faultHandler_noseg(PageFaultFrame* frame)        // 0x0B (11)
     printf("SEGMENT NOT PRESENT (#NP)\n");
     printf("Segment not present while accessing segment registers/systems\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:         %x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -400,7 +400,7 @@ void faultHandler_stackseg(PageFaultFrame* frame)        // 0x0C (12)
     printf("STACK SEGMENT (#SS)\n");
     printf("Segment Fault during Stack Operation\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:         %x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -416,7 +416,7 @@ void faultHandler_general(PageFaultFrame* frame)        // 0x0D (13)
     printf("GENERAL PROTECTION FAULT (#DB)\n");
     printf("Illegal memory operations coming to your location!\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:         %x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -445,7 +445,7 @@ void faultHandler_pagefault(PageFaultFrame* frame)      // 0x0E (14)
     printf("PAGE FAULT (#PF)\n");
     printf("Access violation at memory address %x\n", cr2);
     if (!frame->error_code) { printf("Did you attempt to use a null pointer?\n"); }
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
 
     printf("Error Code:         %x ( ", frame->error_code);
@@ -475,7 +475,7 @@ void faultHandler_unhandledfault(PageFaultFrame* frame)
     printf("This fault was not accounted for so good\n");
     printf("luck figuring out what caused it  ;)\n");
 
-    newline();
+    tnewline();
     printf("RIP:                %x\n", frame->rip);
     printf("Error Code:         %x\n", frame->error_code);
     printf("CS:                 %x\n", frame->cs);
@@ -655,6 +655,9 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     debug_putc('\n');
     debug_print("Mem Reserved: ");
     debug_hex(pac.reserved);
+
+    tputc('a');
+    draw_screen_framebuffer();
 
     terminal_init();
 

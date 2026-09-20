@@ -6,7 +6,7 @@
 #
 # [x] - tell memory when pages are used beyond its initial assumptions (e.g. graphics.h)
 # [x] - give graphics.c a function to create a new framebuffer (might require alloc_page optimizations)
-# [ ] - give terminal.c functionality to manage the kernel terminal framebuffer
+# [x] - give terminal.c functionality to manage the kernel terminal framebuffer
 #        -> keep track of cursor position
 #        -> custom putc(), clearline(), newline(), scroll(), and clearscreen() implementations
 #        -> character colouring?

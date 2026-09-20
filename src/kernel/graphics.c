@@ -3,6 +3,7 @@
 #include "types.h"
 #include "kernel.h"
 #include "memory.h"
+#include "glyphs.h"
 
 #define GFX_VIRT_BASE (KERNEL_virtualBase + 0x95000000ULL)
 
@@ -21,7 +22,12 @@ uint64_t rows = 0;
 uint64_t columns = 0;
 uint64_t cursorx = 0;
 uint64_t cursory = 0;
-char currentLine[256];
+uint64_t spacing = 1;
+uint64_t leading = 4;
+uint8_t tr = 255;
+uint8_t tg = 255;
+uint8_t tb = 255;
+char currentLine[256] = {0};
 
 
 void graphics_init(graphics_info_t* info)
@@ -36,7 +42,7 @@ void graphics_init(graphics_info_t* info)
     size = (uint64_t)info->fb_pitch * info->height;
     uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
 
-    bitmap_flood(info->fb_phys, info->fb_phys + pages, 0xFF);
+    bitmap_flood(info->fb_phys, info->fb_phys + size, 0xFF);
     external_allocation(size);
 
     debug_hex((uint32_t)pages);
@@ -50,17 +56,20 @@ void graphics_init(graphics_info_t* info)
     flood_screen(0, 0, 0);
 
     create_screen_framebuffer();
+    rows = graphics_info->height / (glyphHeight + leading);
+    columns = graphics_info->width / (glyphWidth + spacing);
+
     debug_print("memdone\n");
 }
 
 
 __attribute__((optimize("O3")))
-void put_pixel(uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b)
+void put_pixel(uint32_t* buffer, uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b)
 {
     if (x >= graphics_info->width || y >= graphics_info->height)
         return;
 
-    uint8_t* row = (uint8_t*)screenbuffer + y * graphics_info->fb_pitch;
+    uint8_t* row = (uint8_t*)buffer + y * graphics_info->fb_pitch;
 
     switch (graphics_info->bpp) {
         case 32: {
@@ -139,7 +148,7 @@ void draw_screen_framebuffer(void)
     if (current_screen+1 > num_screens)
         return;
 
-    fast_memcpy32(screenbuffer, (uint32_t*)screens[current_screen].address, size);
+    fast_memcpy32(screenbuffer, (uint32_t*)screens[current_screen].address, size / 4);
 }
 
 
@@ -149,4 +158,89 @@ void set_current_screen(uint64_t num)
         return;
 
     current_screen = num;
+}
+
+
+// MARK: Terminal
+void draw_char(uint32_t x, uint32_t y, const uint8_t chardata[glyphHeight], uint8_t r, uint8_t g, uint8_t b)
+{
+    for (int row = 0; row < glyphHeight; row++)
+        for (int col = 0; col < glyphWidth; col++)
+            if (chardata[row] & (0x80 >> col))
+                put_pixel((uint32_t*)screens[0].address, x + col, y + row, tr, tg, tb);
+}
+
+void tputc(char c)
+{
+    //debug_putc(c);
+
+    if (!c || !num_screens)
+        return;
+
+    if (c == '\n') {
+        tnewline();
+        return;
+    }
+    
+    draw_char(cursorx * (glyphWidth + spacing), cursory * (glyphHeight + leading), charmap[c].rows, 255, 255, 255);
+
+    cursorx++;
+    if (cursorx == columns)
+        tnewline();
+}
+
+void tnewline(void)
+{
+    cursorx = 0;
+    cursory++;
+
+    if (cursory >= rows) {
+        tscroll();
+        if (cursory >= rows)
+            cursory = rows - 1;
+    }
+}
+
+void tcursor_return(void)
+{
+    cursorx = 0;
+}
+
+void tclear_line(void)
+{
+    uint64_t y = cursory * (glyphHeight + leading);
+    uint32_t* dst = (uint32_t*)(screens[0].address + y * graphics_info->fb_pitch);
+    fast_memset32(dst, 0xFF000000, (uint64_t)(graphics_info->fb_pitch * (glyphHeight + leading) / 4));
+}
+
+void tscroll(void)
+{
+    uint32_t* fb = (uint32_t*)screens[0].address;
+    uint32_t pitch_px = graphics_info->fb_pitch / 4;   // pitch (bytes) -> pixels
+
+    uint32_t* dst = fb;
+    uint32_t* src = fb + (uint64_t)(glyphHeight + leading) * pitch_px;
+    uint64_t move_count = (uint64_t)pitch_px * (graphics_info->height - glyphHeight - leading);
+
+    fast_memcpy32(dst, src, move_count);
+
+    // clear the last glyphHeight rows
+    uint32_t* last_rows = fb + (uint64_t)pitch_px * (graphics_info->height - glyphHeight - leading);
+    fast_memset32(last_rows, 0xFF000000, (uint64_t)pitch_px * (glyphHeight + leading));
+
+    cursory--;
+}
+
+void tset_text_colour(uint32_t colour)
+{
+    tr = (colour & 0xFF0000) >> 16;
+    tg = (colour & 0x00FF00) >> 8;
+    tb = (colour & 0x0000FF);
+}
+
+void tclear_screen(void)
+{
+    fast_memset32((uint32_t*)screens[0].address, 0, screens[0].size / 4);
+    cursorx = 0;
+    cursory = 0;
 }
