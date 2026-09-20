@@ -495,8 +495,24 @@ void userfaultHandler_basic(void)
 }
 
 
-void function(void) {
-    while (1) {}
+static inline uint64_t rdmsr(uint32_t msr) {
+    uint32_t lo, hi;
+    asm volatile ("rdmsr" : "=a"(lo), "=d"(hi) : "c"(msr));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+static inline void wrmsr(uint32_t msr, uint64_t val) {
+    uint32_t lo = (uint32_t)val;
+    uint32_t hi = (uint32_t)(val >> 32);
+    asm volatile ("wrmsr" :: "a"(lo), "d"(hi), "c"(msr));
+}
+
+void setup_write_combining(void)
+{
+    uint64_t pat = rdmsr(IA32_PAT_MSR);
+    pat &= ~(0xFFULL << (4 * 8));   // clear PAT slot 4
+    pat |= (0x01ULL << (4 * 8));    // slot 4 = Write-Combining (encoding 0x01)
+    wrmsr(IA32_PAT_MSR, pat);
 }
 
 
@@ -504,9 +520,12 @@ void function(void) {
 void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t kernel_size, graphics_info_t* graphics_info)
 {
     debug_putc('k');
-
     memory_init(memory_map, memory_map_count, kernel_size);
+    debug_putc('1');
+    setup_write_combining();
+    debug_putc('2');
     graphics_init(graphics_info);
+    debug_putc('3');
 
     set_text_colour(col_cyan);
     printf("===== MEOS is Loading =====\n");
@@ -621,6 +640,22 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     scheduler_init();
 
     inode_t* upt = get_file(NULL, "/bin/upt");
+
+    debug_putc('R');
+
+    uint8_t cr = 0;
+    uint8_t cg = 0;
+    uint8_t cb = 0;
+    while (1)
+    {
+        cb++;
+        if (!cb) {
+            cg += 0b01000000;
+            if (!cg)
+                cr += 0b01000000;
+        }
+        flood_screen(cr, cg, cb);
+    }
 
     terminal_init();
 

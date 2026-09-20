@@ -162,8 +162,21 @@ get_memory_map:
 
 
 ; MARK: Graphics
-VBE_MODE_BUFFER equ 0x0500      ; 256-byte scratch buffer, low memory
-VBE_MODE_NUM    equ 0x4118      ; 1024x768, 32bpp; bit 14 (0x4000) requests a Linear Framebuffer
+VBE_INFO_BUFFER equ 0x0500
+VBE_MODE_BUFFER equ 0x0700
+
+gfx_candidates:
+    dw 1280, 720    ;; small window to make launching easier
+    dw 1920, 1080
+    dw 1280, 720
+    dw 1024, 768
+    dw 800,  600
+    dw 0,    0
+
+mode_list_off dw 0
+mode_list_seg dw 0
+want_width    dw 0
+want_height   dw 0
 
 ; results, picked up by the kernel later
 graphics_data:
@@ -177,42 +190,144 @@ graphics_data:
 Setup_graphics:
     xor ax, ax
     mov es, ax
-    mov di, VBE_MODE_BUFFER
+    mov di, VBE_INFO_BUFFER
 
-    ; Get Mode Info
-    mov cx, VBE_MODE_NUM
-    mov ax, 0x4F01
-    int 0x10
+    mov byte [es:VBE_INFO_BUFFER+0], 'V'
+    mov byte [es:VBE_INFO_BUFFER+1], 'B'
+    mov byte [es:VBE_INFO_BUFFER+2], 'E'
+    mov byte [es:VBE_INFO_BUFFER+3], '2'
+
+    mov ax, 0x4F00
+    int 0x10        ; get info
     cmp ax, 0x004F
     jne .fail
 
-    ; Set VBE Mode
-    mov bx, VBE_MODE_NUM
-    mov ax, 0x4F02
-    int 0x10
-    cmp ax, 0x004F
-    jne .fail
+    mov ax, [es:VBE_INFO_BUFFER+0x0E]
+    mov [mode_list_off], ax
+    mov ax, [es:VBE_INFO_BUFFER+0x10]
+    mov [mode_list_seg], ax
 
-    xor ax, ax
-    mov es, ax
+    mov si, gfx_candidates
+.try_candidate:
+    mov ax, [si]
+    mov [want_width], ax
+    mov ax, [si+2]
+    mov [want_height], ax
+    add si, 4
 
-    ; Pull the fields the kernel will need out of the returned ModeInfoBlock
-    movzx eax, word [es:VBE_MODE_BUFFER + 0x10]   ; BytesPerScanLine
-    mov [vbe_fb_pitch], eax
-    mov ax,  [es:VBE_MODE_BUFFER + 0x12]          ; XResolution
-    mov [vbe_width], ax
-    mov ax,  [es:VBE_MODE_BUFFER + 0x14]          ; YResolution
-    mov [vbe_height], ax
-    mov al,  [es:VBE_MODE_BUFFER + 0x19]          ; BitsPerPixel
-    mov [vbe_bpp], al
-    mov eax, [es:VBE_MODE_BUFFER + 0x28]          ; framebuffer physical address
-    mov [vbe_fb_phys], eax
+    mov ax, [want_width]
+    or  ax, [want_height]
+    jz  .fail
 
+    call find_and_set_mode
+    test al, al
+    jnz  .success
+
+    jmp .try_candidate
+
+.success:
     mov byte [vbe_ok], 1
     ret
 
 .fail:
     mov byte [vbe_ok], 0
+    ret
+
+
+find_and_set_mode:
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+
+    mov si, [mode_list_off]
+    mov ax, [mode_list_seg]
+    mov es, ax
+
+.next_mode:
+    mov cx, [es:si]
+    add si, 2
+    cmp cx, 0xFFFF
+    je .notfound            ; end of list
+
+    push es
+    push si
+    push cx
+
+    xor ax, ax
+    mov es, ax
+    mov di, VBE_MODE_BUFFER
+    mov ax, 0x4F01          ; cx already holds the mode number
+    int 0x10
+
+    pop cx
+    pop si
+    pop es
+
+    cmp ax, 0x004F
+    jne .next_mode
+
+    ; ModeAttributes: bit 0 = supported, bit 7 = LFB available (VBE2+)
+    mov ax, [VBE_MODE_BUFFER+0x00]
+    test ax, 0x0001
+    jz .next_mode
+    test ax, 0x0080
+    jz .next_mode
+
+    mov ax, [VBE_MODE_BUFFER+0x12]     ; XResolution
+    cmp ax, [want_width]
+    jne .next_mode
+
+    mov ax, [VBE_MODE_BUFFER+0x14]     ; YResolution
+    cmp ax, [want_height]
+    jne .next_mode
+
+    mov al, [VBE_MODE_BUFFER+0x19]     ; BitsPerPixel
+    cmp al, 32
+    jne .next_mode
+
+    ; match found
+    mov bx, cx
+    or  bx, 0x4000
+    mov ax, 0x4F02
+    int 0x10
+    cmp ax, 0x004F
+    jne .next_mode          ; set fail
+
+    ; success
+    xor ax, ax
+    mov es, ax
+
+    movzx eax, word [VBE_MODE_BUFFER+0x10]
+    mov [vbe_fb_pitch], eax
+    mov ax, [VBE_MODE_BUFFER+0x12]
+    mov [vbe_width], ax
+    mov ax, [VBE_MODE_BUFFER+0x14]
+    mov [vbe_height], ax
+    mov al, [VBE_MODE_BUFFER+0x19]
+    mov [vbe_bpp], al
+    mov eax, [VBE_MODE_BUFFER+0x28]
+    mov [vbe_fb_phys], eax
+
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    mov al, 1
+    ret
+
+.notfound:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    xor al, al
     ret
 
 

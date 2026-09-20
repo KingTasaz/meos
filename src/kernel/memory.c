@@ -48,6 +48,7 @@ uint8_t bitmap_test(uint64_t page)
     return page_bitmap[page / 8] & (1 << (page % 8));
 }
 
+__attribute__((optimize("O0")))
 void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
 {
     memoryMaps = map;
@@ -56,6 +57,7 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     printf("Memory Map: %x, map count: %d\n", map, count);
     for (int i = 0; i < count; i++)
     {
+        debug_putc(i + 65);
         if (i < 7) {
             printf(
                 "- index #%d: BASE %x LENGTH %x TYPE %d\n",
@@ -75,6 +77,8 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
         }
     }
 
+    debug_putc('m');
+
     pageCount = (highestAddress + PAGE_SIZE - 1) / PAGE_SIZE;
     bitmapSize = (pageCount + 7) / 8;
 
@@ -87,6 +91,7 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     // Search for bitmap
     for (int i = 0; i < mapCount; i++)
     {
+        debug_putc(i + 65);
         if (map[i].type != MemoryMapType_FREE)
             continue;
 
@@ -105,6 +110,8 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
             break;
         }
     }
+
+    debug_putc('m');
 
     if (!bitmapPhysical) {
         set_text_colour(0x04);

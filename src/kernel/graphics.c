@@ -8,7 +8,7 @@
 
 
 graphics_info_t* graphics_info;
-pixel_t* screenbuffer;
+uint32_t* screenbuffer;
 uint64_t size;
 
 
@@ -24,16 +24,15 @@ void graphics_init(graphics_info_t* info)
     uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
 
     for (uint64_t i = 0; i < pages; i++)
-        map_page(GFX_VIRT_BASE + i * PAGE_SIZE, info->fb_phys + i * PAGE_SIZE, PAGE_WRITE);
+        map_page(GFX_VIRT_BASE + i * PAGE_SIZE, info->fb_phys + i * PAGE_SIZE, PAGE_WRITE | PAGE_PAT);
 
-    screenbuffer = (pixel_t*)GFX_VIRT_BASE;
+    screenbuffer = (uint32_t*)GFX_VIRT_BASE;
 
     flood_screen(0, 0, 255);
-
-    halt();
 }
 
 
+__attribute__((optimize("O3")))
 void put_pixel(uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b)
 {
     if (x >= graphics_info->width || y >= graphics_info->height)
@@ -66,9 +65,24 @@ void put_pixel(uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b)
 }
 
 
+__attribute__((optimize("O2")))
+void fill_rect(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (graphics_info->bpp != 32)
+        return;   // extend similarly for 24/16bpp if you still need them
+
+    uint32_t color = (0xFFu << 24) | (r << 16) | (g << 8) | b;
+    uint32_t max_x = (x0 + w > graphics_info->width) ? graphics_info->width : x0 + w;
+    uint32_t max_y = (y0 + h > graphics_info->height) ? graphics_info->height : y0 + h;
+
+    for (uint32_t y = y0; y < max_y; y++) {
+        uint32_t* row = (uint32_t*)((uint8_t*)screenbuffer + y * graphics_info->fb_pitch);
+        fast_memset32(row + x0, color, max_x - x0);
+    }
+}
+
+__attribute__((optimize("O2")))
 void flood_screen(uint8_t r, uint8_t g, uint8_t b)
 {
-    for (uint32_t y = 0; y < graphics_info->height; y++)
-        for (uint32_t x = 0; x < graphics_info->fb_pitch; x++)
-            put_pixel(x, y, r, g, b);
+    fill_rect(0, 0, graphics_info->width, graphics_info->height, r, g, b);
 }

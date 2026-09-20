@@ -12,10 +12,6 @@ typedef struct {
     uint8_t  ok;
 } graphics_info_t;
 
-typedef struct pixel_t {
-    uint8_t b, g, r;
-} __attribute__((packed)) pixel_t;
-
 
 void graphics_init(graphics_info_t* info);
 

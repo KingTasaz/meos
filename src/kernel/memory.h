@@ -10,6 +10,9 @@
 #define PAGE_USER       (1 << 2)   // Bit 2 => User memory region
 #define PAGE_LARGE_SIZE (1 << 7)   // Bit 7 => 2MB page size, ignore PT
 
+#define IA32_PAT_MSR 0x277
+#define PAGE_PAT (1 << 7)
+
 #define PML4_VIRTUAL (KERNEL_virtualBase + 0xB000)
 
 typedef struct memstat_t {
@@ -45,6 +48,11 @@ void memstat(memstat_t* packet);
 
 // Fill a region of memory with a singular repeating value
 void memset(char* __restrict__ const dst, const byte value, const uint64_t size);
+
+static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
+{
+    asm volatile ("rep stosl" : "+D"(dst), "+c"(count) : "a"(value) : "memory");
+}
 
 
 void* kmalloc_flags(uint64_t size, uint64_t flags);

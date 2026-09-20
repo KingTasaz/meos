@@ -4,7 +4,8 @@ all: build/os.img build/bin/meow.bin build/bin/upt.bin
 
 
 # --- Kernel ---
-KERNEL_CFLAGS := -ffreestanding -mno-red-zone -m64 -mcmodel=kernel
+KERNEL_CFLAGS := -ffreestanding -mno-red-zone -m64 -mcmodel=kernel \
+						-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv
 USER_CFLAGS := -ffreestanding -mno-red-zone -m64
 
 KERNEL_C_SRCS := $(wildcard src/kernel/*.c)
