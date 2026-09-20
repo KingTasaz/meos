@@ -1,3 +1,105 @@
+#
+#		 ======================== TODO =========================
+#
+#	Current Major Goal:		
+#							Window Management
+#
+# [ ] - tell memory when pages are used beyond its initial assumptions (e.g. graphics.h)
+# [ ] - give graphics.c a function to create a new framebuffer (might require alloc_page optimizations)
+# [ ] - give terminal.c functionality to manage the kernel terminal framebuffer
+#        -> keep track of cursor position
+#        -> custom putc(), clearline(), newline(), scroll(), and clearscreen() implementations
+#        -> character colouring?
+#        -> note that all program printfs will go through here too so eventually change that
+#           to feed into their 'parent process' if they have one
+# [ ] - add kill_process to kill programs remotely (realistically just from kernel)
+#		  -> this will require changing some paging structures
+#		  -> allow passing in which pml4 table you want into the mapping functions
+#         -> look into linux direct map / physmap ? need to map all pml4s
+# [ ] - add trust levels to programs to show their capabilities
+#         -> uint64_t bitmap e.g. CAP_DRIVER or CAP_FRAMEBUFFER or CAP_KERNEL
+#         -> only the kernel can set a programs capabilities
+#         -> functions can check currentProgram->capabilities before doing dangerous operations
+# [ ] - add share_mem_map to share PHYSICAL pages into programs (e.g. shared framebuffer)
+# [ ] - create small driver mapping table (program_t* drivers[])
+# [ ] - add syscall(GET_DRIVER, DRIVER_ID) to get handles to running driver programs
+# [ ] - add syscall(SEND) and syscall(RECEIVE) for 'mailboxes' on each program
+#        -> for sending, i assume each program will have a specific area for 'output' so it just passes size and target
+#        -> for receiving, can probably use args page as package array so recv might not even need to be a syscall?
+# [ ] - give graphics.c a function to create a new framebuffer + switching between current buffer
+# [ ] - create Feline (the window manager) and give it a framebuffer from graphics.c
+#		 -> and switch to that framebuffer
+#		 -> programs can send a letter asking for a new window with width, height, and a physical pointer to its buffer
+#		 -> wm keeps track of x and y, and draws each window each frame
+#        -> note that this doesnt have to be efficient rn (or ever). really doubt more than 10 windows at a time
+# [ ] - special terminal keyword to run program asyncornously
+#        -> was gonna say this is needed for window testing but i guess it kinda isnt?
+#        -> its probably good to see a program's output to test if its contacting wm properly
+#        -> either way, also give program_t a flag for whether it it allows putc calls to the terminal
+#           -> programs with the flag set will have their outputs directed to the terminal output
+#           -> otherwise, check if the program has a parent program and route the output there
+#           -> otherwise, discard the call
+#
+#		 =======================================================
+#
+#	Next Major Goals:	
+#								Resource Monitoring
+#								 -> ram usage
+#								 -> disk usage
+# 								 -> possibly CPU usage or per-program usage?
+#                                    -> (calculate percentage time share and subtract idle percent)
+#
+#								Mouse and Keyboard
+#								 -> keep track of mouse position
+#                                -> get clicks and set active windows/programs
+#                                -> window event loops? (for keypresses / winsignals)
+#
+#								Prettify the Windows!
+#								 -> borders, close button
+#
+#                               Basic Desktop Environment
+#                                -> image viewer
+#                                -> create icons
+#                                -> desktop background
+#								 -> task bar
+#                                -> start menu? (usr/bin/* ???)
+#
+#								Time and Date
+#								 -> ticks are not very accurate
+#								 -> get local time and put it on the task bar
+#
+#								Determine more file structuring
+#                                -> where should installed programs store their data?
+#                                   (assets, configs, binaries)
+#                                
+#                               Terminal Emulator (kitten)
+#                                -> pun on kitty t.e.
+#                                -> more /bin commands (mkdir, rm? idk)
+#
+#								File Explorer (caFE)
+#                                -> cat File Explorer
+#                                -> yes everything will be a cat pun
+#
+#								Sound
+#								Networking
+#								Settings and settings app
+#								Look into porting programs / cross compiling
+#								prettify party two (make pretty like ricing)
+#								Possibly look into gpu acceleration
+#								Possibly look into multi-cpu (core) threading
+#								Text editor
+#								Code editor?
+#								code compiler??
+#								internet browser???
+#								kernel hotfixing so i dont have to always reset the filesystem
+#								
+#	Final Goals:
+#								Play a game on the OS (perhaps even written in the OS)
+#								Watch a youtube video!!
+#								join a discord call?!??!
+#
+
+
 .PHONY: all clean .force-rebuild
 
 all: build/os.img build/bin/meow.bin build/bin/upt.bin

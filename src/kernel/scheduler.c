@@ -231,6 +231,13 @@ void do_process_exit(int code)
 }
 
 
+void kill_process(program_t* target)
+{
+    // not sure how to implement this
+    // the page mappings are based on cr3 being the program's cr3
+}
+
+
 program_t* create_program(inode_t* file)
 {
 

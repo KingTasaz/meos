@@ -11,6 +11,8 @@ graphics_info_t* graphics_info;
 uint32_t* screenbuffer;
 uint64_t size;
 
+// TODO: make a mechanism to tell memory.c that a physical page is taken
+// ^^ one framebuffer could take up to 8mb of memory
 
 void graphics_init(graphics_info_t* info)
 {
@@ -18,17 +20,21 @@ void graphics_init(graphics_info_t* info)
 
     debug_putc('\n');
     debug_hex(info->fb_phys);
+    debug_putc('\n');
     
     // Map Graphics Buffer
     size = (uint64_t)info->fb_pitch * info->height;
     uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
+
+    debug_hex((uint32_t)pages);
+    debug_putc('\n');
 
     for (uint64_t i = 0; i < pages; i++)
         map_page(GFX_VIRT_BASE + i * PAGE_SIZE, info->fb_phys + i * PAGE_SIZE, PAGE_WRITE | PAGE_PAT);
 
     screenbuffer = (uint32_t*)GFX_VIRT_BASE;
 
-    flood_screen(0, 0, 255);
+    flood_screen(0, 0, 0);
 }
 
 

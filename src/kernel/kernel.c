@@ -643,20 +643,6 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 
     debug_putc('R');
 
-    uint8_t cr = 0;
-    uint8_t cg = 0;
-    uint8_t cb = 0;
-    while (1)
-    {
-        cb++;
-        if (!cb) {
-            cg += 0b01000000;
-            if (!cg)
-                cr += 0b01000000;
-        }
-        flood_screen(cr, cg, cb);
-    }
-
     terminal_init();
 
     halt();
