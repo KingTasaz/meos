@@ -5,6 +5,7 @@
 #define NULL (void* )(0)
 
 #include "types.h"
+#include "scheduler.h"
 
 typedef struct PageFaultFrame
 {
@@ -27,6 +28,10 @@ void halt(void);
 
 // Print a formatted string to VGA output
 void printf(const char* __restrict__ format, ...);
+
+program_t* get_driver(char* name);
+void register_driver(char* name, inode_t* executable, uint64_t extra_capabilities);
+void unregister_driver(program_t* program);
 
 // Compare two strings  
 // Returns 0 if they are the same, otherwise returns 1

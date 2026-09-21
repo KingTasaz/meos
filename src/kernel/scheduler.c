@@ -223,6 +223,8 @@ void do_process_exit(int code)
     dying->exit_code = code;
     dying->alive = false;
 
+    unregister_driver(dying);
+
     remove_from_priority_array(dying);
 
     void* kstack   = dying->kernel_stack;
@@ -246,6 +248,8 @@ void kill_process(program_t* target)
         do_process_exit(-1);
         return;
     }
+
+    unregister_driver(target);
 
     asm volatile ("cli");
 
@@ -271,8 +275,12 @@ void kill_process(program_t* target)
     asm volatile ("sti");
 }
 
-
 program_t* create_program(inode_t* file)
+{
+    return create_program_with_capabilities(file, 0);
+}
+
+program_t* create_program_with_capabilities(inode_t* file, uint64_t capabilities)
 {
 
     // Ensure executable
@@ -345,7 +353,7 @@ program_t* create_program(inode_t* file)
     program->alive = true;
     program->exit_code = 0;
     program->cr3 = new_cr3;
-    program->capabilities = 0;
+    program->capabilities = capabilities;
 
     program->page_count = pages;
     program->user_stack = stack_phys;
@@ -372,8 +380,9 @@ program_t* getCurrentProgram(void)
 // MARK: Syscalls
 uint64_t syscall_sub_framebuffer(uint64_t a1, uint64_t a2, uint64_t a3)
 {
-    //if (!!(currentProgram->capabilities & CAP_FRAMEBUFFER))
-    //    return 0;
+
+    if (!(currentProgram->capabilities & CAP_FRAMEBUFFER))
+        return 0;
 
     //asm volatile ("cli");
     //uint64_t old_cr3 = current_cr3();
@@ -436,6 +445,14 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             return 0;
         case SYS_GRAPHICS:
             return syscall_sub_framebuffer(a1, a2, a3);
+        case SYS_GETDRIVER:
+            return (uint64_t)get_driver((char*)a1);
+        case SYS_GETPROGRAM:
+            if (a1 > masterCount)
+                return 0;
+            return (uint64_t)&masterArray[a1];
+        case SYS_GETNPROG:
+            return masterCount;
         default:
             return (uint64_t)-1;
     }
