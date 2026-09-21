@@ -4,6 +4,7 @@
 #include "kernel.h"
 #include "memory.h"
 #include "glyphs.h"
+#include "scheduler.h"
 
 #define GFX_VIRT_BASE (KERNEL_virtualBase + 0x95000000ULL)
 
@@ -127,20 +128,46 @@ uint64_t create_screen_framebuffer(void)
     debug_print("Creating new screen framebuffer...\n");
     framebuffer_t* buff = &screens[num_screens++];
 
-    buff->address = (uint64_t)kmalloc_flags(size, PAGE_WRITE | PAGE_USER);
+    uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
+    uint64_t kvirt = GFX_VIRT_BASE + 0x10000000ULL * (num_screens);  // any free kernel range per screen
 
-    if (!buff->address) {
-        debug_print("Not enough memory!\n");
-        return 0;
+    debug_putc('\n');
+    debug_putc('j');
+    debug_hex(pages);
+
+    for (uint64_t i = 0; i < pages; i++) {
+        uint64_t phys = alloc_page();
+        if (!phys) {
+            debug_print("Not enough memory!\n");
+            return 0;
+        }
+        buff->phys_pages[i] = phys;
+        map_page(kvirt + i * PAGE_SIZE, phys, PAGE_WRITE);
     }
 
+    buff->address = kvirt;
     buff->height = graphics_info->height;
     buff->width = graphics_info->width;
     buff->pitch = graphics_info->fb_pitch;
     buff->size = size;
     buff->bpp = graphics_info->bpp;
+    buff->pageCount = pages;
 
     return num_screens-1;
+}
+
+uint64_t map_framebuffer_to_program(program_t* program, uint64_t fbID)
+{
+    if (fbID >= num_screens)
+        return (uint64_t)-1;
+
+    framebuffer_t* fb = &screens[fbID];
+    uint64_t* pml4 = (uint64_t*)(KERNEL_virtualBase + program->cr3);
+
+    for (uint64_t i = 0; i < fb->pageCount; i++)
+        map_page_in(pml4, SHARED_FB_VIRT_ADDR + i * PAGE_SIZE, fb->phys_pages[i], PAGE_WRITE | PAGE_USER);
+
+    return SHARED_FB_VIRT_ADDR;
 }
 
 void draw_screen_framebuffer(void)

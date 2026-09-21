@@ -113,6 +113,8 @@ void scheduler_init(void)
     kernel->alive = true;
     kernel->exit_code = 0;
     kernel->cr3 = 0xB000;
+    kernel->capabilities = CAP_KERNEL;
+
 
     currentProgram = kernel;
     pArray[0][0] = kernel;
@@ -359,6 +361,19 @@ program_t* create_program(inode_t* file)
 
 
 // MARK: Syscalls
+uint64_t syscall_sub_framebuffer(uint64_t a1, uint64_t a2, uint64_t a3)
+{
+    if (!(currentProgram->capabilities & CAP_FRAMEBUFFER))
+        return 1;
+
+    switch (a1) {
+        case SYS_GRAPHICS_CFB:
+            uint64_t fb_id = create_screen_framebuffer();
+            return map_framebuffer_to_program(currentProgram, fb_id);
+    }
+}
+
+
 uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
     //printf("syscall %d %d %d %d\n", num, a1, a2, a3);
@@ -375,6 +390,8 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
         case SYS_DELAY:
             delay(a1);
             return 0;
+        case SYS_GRAPHICS:
+            return syscall_sub_framebuffer(a1, a2, a3);
         default:
             return (uint64_t)-1;
     }

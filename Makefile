@@ -16,11 +16,11 @@
 #		  -> this will require changing some paging structures
 #		  -> allow passing in which pml4 table you want into the mapping functions
 #         -> look into linux direct map / physmap ? need to map all pml4s
-# [ ] - add trust levels to programs to show their capabilities
+# [x] - add trust levels to programs to show their capabilities
 #         -> uint64_t bitmap e.g. CAP_DRIVER or CAP_FRAMEBUFFER or CAP_KERNEL
 #         -> only the kernel can set a programs capabilities
 #         -> functions can check currentProgram->capabilities before doing dangerous operations
-# [ ] - add share_mem_map to share PHYSICAL pages into programs (e.g. shared framebuffer)
+# [x] - add share_mem_map to share PHYSICAL pages into programs (e.g. shared framebuffer)
 # [ ] - create small driver mapping table (program_t* drivers[])
 # [ ] - add syscall(GET_DRIVER, DRIVER_ID) to get handles to running driver programs
 # [ ] - add syscall(SEND) and syscall(RECEIVE) for 'mailboxes' on each program

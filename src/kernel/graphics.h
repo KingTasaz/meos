@@ -2,6 +2,7 @@
 #define GRAPHICS_H
 
 #include "types.h"
+#include "scheduler.h"
 
 typedef struct {
     uint32_t fb_phys;
@@ -16,6 +17,8 @@ typedef struct {
 typedef struct framebuffer_t {
     uint64_t address;
     uint64_t size;
+    uint64_t pageCount;
+    uint64_t phys_pages[1024];
     uint16_t width;
     uint16_t height;
     uint32_t pitch;
@@ -46,6 +49,7 @@ void tclear_screen(void);
 //
 // Maximum 2 can be made (i doubt ill need more than that)
 uint64_t create_screen_framebuffer(void);
+uint64_t map_framebuffer_to_program(program_t* program, uint64_t fbID);
 
 
 void draw_screen_framebuffer(void);

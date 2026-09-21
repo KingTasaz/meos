@@ -83,8 +83,11 @@ void delay(uint64_t milliseconds);
 #define USER_LOAD_ADDR 0x00400000   // user.ld 
 #define USER_ARGS_ADDR 0x00500000
 #define USER_STACK_ADDR 0x00600000
+#define SHARED_FB_VIRT_ADDR 0x00700000ULL
 
-#define CAP_DRIVER 			(1 << 0)
+#define CAP_KERNEL			(1 << 0)	// Kernel Process
+#define CAP_DRIVER 			(1 << 1)	// Driver Process (just a label)
+#define CAP_FRAMEBUFFER		(1 << 2)	// Video Framebuffer Access
 
 typedef struct task_t {
     uint64_t rsp;

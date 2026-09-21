@@ -34,4 +34,11 @@ static inline void tdelay(uint64_t milliseconds)
     asm volatile ("int $0x80" :: "a"(SYS_DELAY), "D"(milliseconds));
 }
 
+static inline uint64_t create_framebuffer(void)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_CFB));
+    return r;
+}
+
 #endif
