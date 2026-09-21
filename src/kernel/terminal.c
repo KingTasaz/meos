@@ -170,8 +170,12 @@ void launch(inode_t* file)
         return;
     }
 
-    while (program->alive)
+    while (program->alive) {
         asm volatile ("hlt");
+        uloadc();
+    }
+    
+    uloadc();
 
     int code = program->exit_code;
 

@@ -3,8 +3,8 @@
 #include "kernel.h"
 
 
-#define BITMAP_PHYSICAL 0x100000    // start searching here for bitmap space
-// 0xFFFFFFFF80100000
+#define BITMAP_PHYSICAL 0x4000000    // start searching here for bitmap space
+// 0xFFFFFFFF84000000
 
 
 MemoryMapEntry* memoryMaps;
@@ -23,7 +23,6 @@ uint64_t memusgtrckr_allocated = 0;
 // store previous allocated page location and start searching from there
 uint64_t alloc_optiz1 = 0;
 
-//                                 0xFFFFFFFF90000000
 static const uint64_t heap_start = 0xFFFFFFFF40000000;
 static uint64_t heap_current = heap_start;
 
@@ -96,14 +95,15 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     // Search for bitmap
     for (int i = 0; i < mapCount; i++)
     {
+
         debug_putc(i + 65);
         if (map[i].type != MemoryMapType_FREE)
             continue;
 
-        if (map[i].base < BITMAP_PHYSICAL)
+        if (map[i].base < 0x100000)
             continue;
 
-        uint64_t start = map[i].base;
+        uint64_t start = map[i].base + 0x4000000;
         uint64_t end = start + map[i].length;
 
         // Align start to a page boundary
@@ -121,6 +121,7 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
     if (!bitmapPhysical) {
         set_text_colour(0x04);
         printf("ERROR KBM1: Could not place memory bitmap\n");
+        debug_print("ERROR KBM1: Could not place memory bitmap\n");
         halt();
     }
 
@@ -297,13 +298,6 @@ void _unmap_page_failure(void)
     set_text_colour(0x04);
     printf("ERROR KRM2: Failed to unmap page!\n");
     halt();
-}
-
-static inline uint64_t* current_pml4(void)
-{
-    uint64_t cr3;
-    asm volatile ("mov %%cr3, %0" : "=r"(cr3));
-    return (uint64_t*)(KERNEL_virtualBase + (cr3 & ~0xFFFULL));
 }
 
 uint64_t create_address_space(void)

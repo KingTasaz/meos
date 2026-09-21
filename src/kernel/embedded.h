@@ -11,6 +11,9 @@ extern uint64_t _binary_meow_bin_end[];
 extern uint64_t _binary_upt_bin_start[];
 extern uint64_t _binary_upt_bin_end[];
 
+extern uint64_t _binary_feline_bin_start[];
+extern uint64_t _binary_feline_bin_end[];
+
 // REGULAR FILES
 extern uint64_t _binary_cat_bmp_start[];
 extern uint64_t _binary_cat_bmp_end[];
@@ -26,6 +29,7 @@ typedef struct {
 static embedded_file_t embedded_files[] = {
     { "bin", "meow",          _binary_meow_bin_start, _binary_meow_bin_end, INODE_FLAG_EXECUTABLE },
     {"bin", "upt", _binary_upt_bin_start, _binary_upt_bin_end, INODE_FLAG_EXECUTABLE},
+    {"drv", "feline.msd", _binary_feline_bin_start, _binary_feline_bin_end, INODE_FLAG_EXECUTABLE | INODE_FLAG_RESTRICTED},
     { "usr/Desktop", "cat.bmp", _binary_cat_bmp_start, _binary_cat_bmp_end, 0 },
 };
 

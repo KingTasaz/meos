@@ -77,13 +77,11 @@ uint64_t getticks(void);
 void delay(uint64_t milliseconds);
 
 
-
-
 // MARK: Context Switching
-#define USER_LOAD_ADDR 0x00400000   // user.ld 
-#define USER_ARGS_ADDR 0x00500000
-#define USER_STACK_ADDR 0x00600000
-#define SHARED_FB_VIRT_ADDR 0x00700000ULL
+#define USER_LOAD_ADDR 			0x00400000   // user.ld 
+#define USER_ARGS_ADDR 			0x00500000
+#define USER_STACK_ADDR 		0x00600000
+#define SHARED_FB_VIRT_ADDR 	0x10000000ULL
 
 #define CAP_KERNEL			(1 << 0)	// Kernel Process
 #define CAP_DRIVER 			(1 << 1)	// Driver Process (just a label)
@@ -126,6 +124,7 @@ program_t* create_program(inode_t* file);
 
 void kill_process(program_t* target);
 
+program_t* getCurrentProgram(void);
 
 extern void jump_usermode(void (*entry)(char* args), void* stack, uint64_t args);
 extern void switch_to_task(uint64_t rsp);

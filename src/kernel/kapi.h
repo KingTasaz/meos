@@ -9,5 +9,13 @@
 
 #define SYS_GRAPHICS    4       // Framebuffer Commands (subcode arg 1)
     #define SYS_GRAPHICS_CFB 0      // Create Framebuffer
+    #define SYS_GRAPHICS_MAP 8      // Map Framebuffer
+    #define SYS_GRAPHICS_GEa 1      // Get framebuffer size
+    #define SYS_GRAPHICS_GEb 2      // Get framebuffer width
+    #define SYS_GRAPHICS_GEc 3      // Get framebuffer height
+    #define SYS_GRAPHICS_GEd 4      // Get framebuffer pitch
+    #define SYS_GRAPHICS_GEe 5      // Get framebuffer bpp
+    #define SYS_GRAPHICS_SET 6      // set the current active framebuffer
+    #define SYS_GRAPHICS_UPT 7      // update the screen
 
 #endif

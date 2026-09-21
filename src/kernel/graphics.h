@@ -33,8 +33,16 @@ void graphics_init(graphics_info_t* info);
 void put_pixel(uint32_t* buffer, uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b);
 void flood_screen(uint8_t r, uint8_t g, uint8_t b);
 
+uint64_t get_buffer_size(uint64_t fbID);
+uint16_t get_buffer_width(uint64_t fbID);
+uint16_t get_buffer_height(uint64_t fbID);
+uint32_t get_buffer_pitch(uint64_t fbID);
+uint8_t get_buffer_bpp(uint64_t fbID);
+
 // putc to terminal buffer
 void tputc(char c);
+void oputc(char c);
+void uloadc(void);
 void tnewline(void);
 void tscroll(void);
 void tcursor_return(void);

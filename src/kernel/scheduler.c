@@ -36,6 +36,8 @@ static uint8_t exit_scratch_stack[2048] __attribute__((aligned(16)));
 volatile uint64_t ticks = 0;
 uint64_t switches = 0;
 
+uint64_t kpml4;
+
 static program_t* pick_next_program(void)
 {
     program_t* next = 0;
@@ -113,6 +115,7 @@ void scheduler_init(void)
     kernel->alive = true;
     kernel->exit_code = 0;
     kernel->cr3 = 0xB000;
+    kpml4 = 0xB000;
     kernel->capabilities = CAP_KERNEL;
 
 
@@ -360,17 +363,56 @@ program_t* create_program(inode_t* file)
 }
 
 
+program_t* getCurrentProgram(void)
+{
+    return currentProgram;
+}
+
+
 // MARK: Syscalls
 uint64_t syscall_sub_framebuffer(uint64_t a1, uint64_t a2, uint64_t a3)
 {
-    if (!(currentProgram->capabilities & CAP_FRAMEBUFFER))
-        return 1;
+    //if (!!(currentProgram->capabilities & CAP_FRAMEBUFFER))
+    //    return 0;
+
+    //asm volatile ("cli");
+    //uint64_t old_cr3 = current_cr3();
+    uint64_t ret = 0;
 
     switch (a1) {
         case SYS_GRAPHICS_CFB:
-            uint64_t fb_id = create_screen_framebuffer();
-            return map_framebuffer_to_program(currentProgram, fb_id);
+            ret = create_screen_framebuffer();
+            break;
+        case SYS_GRAPHICS_MAP:
+            ret = map_framebuffer_to_program(currentProgram, a2);
+            break;
+        case SYS_GRAPHICS_GEa:
+            ret = (uint64_t)get_buffer_size(a2);
+            break;
+        case SYS_GRAPHICS_GEb:
+            ret = (uint64_t)get_buffer_width(a2);
+            break;
+        case SYS_GRAPHICS_GEc:
+            ret = (uint64_t)get_buffer_height(a2);
+            break;
+        case SYS_GRAPHICS_GEd:
+            ret = (uint64_t)get_buffer_pitch(a2);
+            break;
+        case SYS_GRAPHICS_GEe:
+            ret = (uint64_t)get_buffer_bpp(a2);
+            break;
+        case SYS_GRAPHICS_SET:
+            set_current_screen(a2);
+            break;
+        case SYS_GRAPHICS_UPT:
+            draw_screen_framebuffer();
+            break;
     }
+
+    //set_cr3(old_cr3);
+    //asm volatile ("sti");
+
+    return ret;
 }
 
 
@@ -378,9 +420,11 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
     //printf("syscall %d %d %d %d\n", num, a1, a2, a3);
 
+    //debug_putc('$');
+
     switch (num) {
         case SYS_PUTC:
-            tputc((char)a1);
+            oputc((char)a1);
             return 0;
         case SYS_GETCHAR:
             return (uint64_t)getchar();

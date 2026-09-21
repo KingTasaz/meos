@@ -102,7 +102,7 @@
 
 .PHONY: all clean .force-rebuild
 
-all: build/os.img build/bin/meow.bin build/bin/upt.bin
+all: build/os.img build/bin/meow.bin build/bin/upt.bin build/bin/feline.bin
 
 
 # --- Kernel ---
@@ -118,7 +118,7 @@ KERNEL_C_OBJS := $(patsubst src/kernel/%.c,build/%_c.o,$(KERNEL_C_SRCS))
 EMBED_ASSET_SRCS  := $(wildcard src/kernel/embed_staging/*)
 EMBED_ASSET_NAMES := $(notdir $(EMBED_ASSET_SRCS))
 
-EMBED_GENERATED_NAMES := meow.bin upt.bin
+EMBED_GENERATED_NAMES := meow.bin upt.bin feline.bin
 
 EMBED_NAMES := $(EMBED_ASSET_NAMES) $(EMBED_GENERATED_NAMES)
 EMBED_OBJS  := $(patsubst %,build/embed/%.o,$(EMBED_NAMES))
@@ -166,6 +166,14 @@ build/bin/upt.elf: build/bin/upt.o src/kernel/bin/user.ld
 build/bin/upt.bin: build/bin/upt.elf
 	x86_64-elf-objcopy -O binary $< $@
 
+# Feline
+build/bin/feline.o: src/kernel/bin/feline.c .force-rebuild | build/bin
+	x86_64-elf-gcc $(USER_CFLAGS) -c $< -o $@
+build/bin/feline.elf: build/bin/feline.o src/kernel/bin/user.ld
+	x86_64-elf-ld -T src/kernel/bin/user.ld -o $@ build/bin/feline.o
+build/bin/feline.bin: build/bin/feline.elf
+	x86_64-elf-objcopy -O binary $< $@
+
 
 # --- Embed staging ---
 
@@ -180,6 +188,8 @@ build/embed_staging/%: src/kernel/embed_staging/% | build/embed_staging
 build/embed_staging/meow.bin: build/bin/meow.bin | build/embed_staging
 	cp $< $@
 build/embed_staging/upt.bin: build/bin/upt.bin | build/embed_staging
+	cp $< $@
+build/embed_staging/feline.bin: build/bin/feline.bin | build/embed_staging
 	cp $< $@
 
 # generate linkable symbols for each embedded file

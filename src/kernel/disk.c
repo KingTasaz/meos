@@ -238,6 +238,9 @@ void create_root_directories(void)
     inode_t* bin = create_new_file("/", "bin", NULL);
     inode_setFlag(bin, INODE_FLAG_FOLDER, true);
 
+    inode_t* drv = create_new_file("/", "drv", NULL);
+    inode_setFlag(drv, INODE_FLAG_FOLDER | INODE_FLAG_RESTRICTED, true);
+
     inode_t* usr = create_new_file("/", "usr", NULL);
     inode_setFlag(usr, INODE_FLAG_FOLDER, true);
         create_new_file_with_flags("", "Desktop", usr, INODE_FLAG_FOLDER);

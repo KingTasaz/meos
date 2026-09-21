@@ -6,7 +6,7 @@
 #include "glyphs.h"
 #include "scheduler.h"
 
-#define GFX_VIRT_BASE (KERNEL_virtualBase + 0x95000000ULL)
+#define GFX_VIRT_BASE (KERNEL_virtualBase + 0x3000000ULL)
 
 
 graphics_info_t* graphics_info;
@@ -28,7 +28,11 @@ uint64_t leading = 4;
 uint8_t tr = 255;
 uint8_t tg = 255;
 uint8_t tb = 255;
-char currentLine[256] = {0};
+
+char outputBuffer[256] = {0};
+uint16_t outputBufferPosR = 0;
+uint16_t outputBufferPosW = 0;
+uint16_t outputBufferSize = 0;
 
 
 void graphics_init(graphics_info_t* info)
@@ -50,7 +54,7 @@ void graphics_init(graphics_info_t* info)
     debug_putc('\n');
 
     for (uint64_t i = 0; i < pages; i++)
-        map_page(GFX_VIRT_BASE + i * PAGE_SIZE, info->fb_phys + i * PAGE_SIZE, PAGE_WRITE | PAGE_PAT);
+        map_page(GFX_VIRT_BASE + i * PAGE_SIZE, info->fb_phys + i * PAGE_SIZE, PAGE_WRITE | PAGE_PAT | PAGE_USER);
 
     screenbuffer = (uint32_t*)GFX_VIRT_BASE;
 
@@ -129,7 +133,9 @@ uint64_t create_screen_framebuffer(void)
     framebuffer_t* buff = &screens[num_screens++];
 
     uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
-    uint64_t kvirt = GFX_VIRT_BASE + 0x10000000ULL * (num_screens);  // any free kernel range per screen
+    uint64_t kvirt = GFX_VIRT_BASE + 0x2000000ULL * (num_screens);  // any free kernel range per screen
+
+    debug_hex(kvirt);
 
     debug_putc('\n');
     debug_putc('j');
@@ -142,7 +148,7 @@ uint64_t create_screen_framebuffer(void)
             return 0;
         }
         buff->phys_pages[i] = phys;
-        map_page(kvirt + i * PAGE_SIZE, phys, PAGE_WRITE);
+        map_page(kvirt + i * PAGE_SIZE, phys, PAGE_WRITE | PAGE_USER);
     }
 
     buff->address = kvirt;
@@ -164,17 +170,16 @@ uint64_t map_framebuffer_to_program(program_t* program, uint64_t fbID)
     framebuffer_t* fb = &screens[fbID];
     uint64_t* pml4 = (uint64_t*)(KERNEL_virtualBase + program->cr3);
 
-    for (uint64_t i = 0; i < fb->pageCount; i++)
+    for (uint64_t i = 0; i < fb->pageCount; i++) {
         map_page_in(pml4, SHARED_FB_VIRT_ADDR + i * PAGE_SIZE, fb->phys_pages[i], PAGE_WRITE | PAGE_USER);
+        asm volatile ("invlpg (%0)" :: "r"(SHARED_FB_VIRT_ADDR + i * PAGE_SIZE) : "memory");
+    }
 
     return SHARED_FB_VIRT_ADDR;
 }
 
 void draw_screen_framebuffer(void)
 {
-    if (current_screen+1 > num_screens)
-        return;
-
     fast_memcpy32(screenbuffer, (uint32_t*)screens[current_screen].address, size / 4);
 }
 
@@ -184,8 +189,20 @@ void set_current_screen(uint64_t num)
     if (num + 1 > num_screens)
         return;
 
+    debug_putc('S');
+    debug_putc(' ');
+    debug_hex(num);
+    debug_putc('\n');
+
     current_screen = num;
 }
+
+
+uint64_t get_buffer_size(uint64_t fbID) { return screens[fbID].size; }
+uint16_t get_buffer_width(uint64_t fbID) { return screens[fbID].width; }
+uint16_t get_buffer_height(uint64_t fbID) { return screens[fbID].height; }
+uint32_t get_buffer_pitch(uint64_t fbID) { return screens[fbID].pitch; }
+uint8_t get_buffer_bpp(uint64_t fbID) { return screens[fbID].bpp; }
 
 
 // MARK: Terminal
@@ -270,4 +287,27 @@ void tclear_screen(void)
     fast_memset32((uint32_t*)screens[0].address, 0, screens[0].size / 4);
     cursorx = 0;
     cursory = 0;
+}
+
+void oputc(char c)
+{
+    debug_putc(c);
+    outputBuffer[outputBufferPosW] = c;
+    outputBufferPosW = (outputBufferPosW + 1) % 256;
+    outputBufferSize++;
+}
+
+void uloadc(void)
+{
+    if (!outputBufferSize)
+        return;
+
+    while (outputBufferSize) {
+        tputc(outputBuffer[outputBufferPosR]);
+        outputBufferPosR = (outputBufferPosR + 1) % 256;
+        outputBufferSize--;
+    }
+
+    if (!current_screen)
+        draw_screen_framebuffer();
 }

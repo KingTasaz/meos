@@ -63,7 +63,7 @@ extern void flush_tss(void);
 
 void debug_putc(char c);
 void debug_print(const char* s);
-void debug_hex(uint32_t v);
+void debug_hex(uint64_t hex);
 
 extern uint64_t KERNEL_virtualBase;
 extern uint64_t KERNEL_virtualAddr;

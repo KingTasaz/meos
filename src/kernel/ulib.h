@@ -7,9 +7,16 @@
 // ulib.c is intended for user programs, not the kernel
 
 
+// MARK: Syscalls
 static inline void putc(char c)
 {
     asm volatile ("int $0x80" :: "a"(SYS_PUTC), "D"((uint64_t)c));
+}
+
+static inline void println(char* s)
+{
+    while (*s)
+        putc(*s++);
 }
 
 static inline char getchar(void)
@@ -39,6 +46,60 @@ static inline uint64_t create_framebuffer(void)
     uint64_t r;
     asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_CFB));
     return r;
+}
+static inline uint64_t map_framebuffer(uint64_t fbID)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_MAP), "S"(fbID));
+    return r;
+}
+
+static inline uint64_t framebuffer_getA(uint64_t fbID)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_GEa), "S"(fbID));
+    return r;
+}
+static inline uint64_t framebuffer_getB(uint64_t fbID)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_GEb), "S"(fbID));
+    return r;
+}
+static inline uint64_t framebuffer_getC(uint64_t fbID)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_GEc), "S"(fbID));
+    return r;
+}
+static inline uint64_t framebuffer_getD(uint64_t fbID)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_GEd), "S"(fbID));
+    return r;
+}
+static inline uint64_t framebuffer_getE(uint64_t fbID)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_GEe), "S"(fbID));
+    return r;
+}
+
+static inline void set_framebuffer(uint64_t fbID)
+{
+    asm volatile ("int $0x80" :: "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_SET), "S"(fbID));
+}
+
+static inline void upt_framebuffer(void)
+{
+    asm volatile ("int $0x80" :: "a"(SYS_GRAPHICS), "D"(SYS_GRAPHICS_UPT));
+}
+
+
+// MARK: Memory
+static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
+{
+    asm volatile ("rep stosl" : "+D"(dst), "+c"(count) : "a"(value) : "memory");
 }
 
 #endif

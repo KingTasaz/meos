@@ -2,8 +2,45 @@
 #define MEMORY_H
 
 #include "types.h"
+#include "kernel.h"
 
 #define PAGE_SIZE 4096  // 4kb
+
+/*
+Kernel Memory Mappings
+
+0x0000-0000-0000-0000
+            4000-0000  :  page mapping test 1
+            4000-1000  :  page mapping test 2
+
+0xFFFF-FFFF-4000-0000  :  kmalloc heap
+                |
+                |  1 GB
+                |
+0xFFFF-FFFF-8000-0000  :  Base Address
+                |
+            8000-B000  :  Kernel PML4
+            8000-E000  :  Kernel PDPT High
+                |  *
+            8071-0000  :  Kernel code end
+                |  *
+            8410-0000  :  Bitmap (probably)
+
+0xFFFF-FFFF-9000-0000  :  Task Stack Base (never used?)
+                | 1 GB
+0xFFFF-FFFF-A000-0000  :  Video Memory
+
+
+
+
+
+
+
+*/
+
+
+
+
 
 #define PAGE_PRESENT    (1 << 0)   // Bit 0 => Page present
 #define PAGE_WRITE      (1 << 1)   // Bit 1 => Page writable
@@ -36,6 +73,25 @@ void bitmap_flood(uint64_t startpage, uint64_t endpage, byte data);
 
 void external_allocation(uint64_t bytes);
 void external_deallocation(uint64_t bytes);
+
+static inline uint64_t* current_pml4(void)
+{
+    uint64_t cr3;
+    asm volatile ("mov %%cr3, %0" : "=r"(cr3));
+    return (uint64_t*)(KERNEL_virtualBase + (cr3 & ~0xFFFULL));
+}
+
+static inline uint64_t current_cr3(void)
+{
+    uint64_t cr3;
+    asm volatile ("mov %%cr3, %0" : "=r"(cr3));
+    return cr3;
+}
+
+static inline void set_cr3(uint64_t cr3)
+{
+    asm volatile ("mov %0, %%cr3" :: "r"(cr3) : "memory");
+}
 
 // Attempt to allocate a 4 KiB page of ram  
 // Returns NULL on failure

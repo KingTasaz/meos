@@ -149,10 +149,23 @@ void printf(const char* __restrict__ format, ...)
 
 void debug_putc(char c) { outb((uint8_t)c, 0xE9); }
 void debug_print(const char* s) { while (*s) debug_putc(*s++); }
-void debug_hex(uint32_t v) {
-    const char* hex = "0123456789ABCDEF";
-    for (int i = 28; i >= 0; i -= 4)
-        debug_putc(hex[(v >> i) & 0xF]);
+void debug_hex(uint64_t hex) {
+    uint64_t rem;
+
+    char buffer[16];
+    int count = 0;
+
+    debug_putc('0');
+    debug_putc('x');
+
+    do {
+        rem = hex % 16;
+        hex = hex / 16;
+        buffer[count++] = hexdigits[rem];
+    } while (hex && count < 16);
+
+    while (--count >= 0)
+        debug_putc(buffer[count]);
 }
 
 
@@ -163,7 +176,14 @@ bool_t faultHandled = true;
 
 void VGA_KernelFaultEntry(void)
 {
+    asm volatile ("cli");
+
+    set_current_screen(0);
+
     isPanic = true;
+
+    debug_putc('\n');
+    debug_print("PANIC!\n");
 
     if (!faultHandled)
     {
@@ -195,6 +215,8 @@ void VGA_KernelFaultExit(void)
     printf("==============================================\n");
 
     faultHandled = true;
+    draw_screen_framebuffer();
+    halt();
 }
 
 
@@ -531,6 +553,9 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     printf("===== MEOS is Loading =====\n");
     set_text_colour(col_white);
 
+    
+    draw_screen_framebuffer();
+
 
     printf("Format Test 1\n");
     // printf("Format Test 2: %c\n", 'a');
@@ -551,16 +576,12 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     // Test Page Mapping
     map_page(0x40000000, alloc_page(), PAGE_WRITE);
     map_page(0x40001000, alloc_page(), PAGE_WRITE);
-    map_page((KERNEL_virtualBase + 0x110000), alloc_page(), PAGE_WRITE);
     *(uint8_t*)0x40000000 = 0xAA;
     *(uint8_t*)0x40001000 = 0xBB;
-    *(uint8_t*)(KERNEL_virtualBase + 0x110000) = 0xCC;
     printf("Expect 0xAA: %x\n", *(uint8_t*)0x40000000);
     printf("Expect 0xBB: %x\n", *(uint8_t*)0x40001000);
-    printf("Expect 0xCC: %x\n", *(uint8_t*)(KERNEL_virtualBase + 0x110000));
     unmap_page(0x40000000);
     unmap_page(0x40001000);
-    unmap_page((KERNEL_virtualBase + 0x110000));
 
     // Test kmalloc
     printf("Testing kmalloc...   ");
@@ -574,6 +595,9 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     );
     kfree(a);
     kfree(b);
+
+    
+    draw_screen_framebuffer();
 
     
     uint64_t total_disk_space = disk_size();
@@ -592,6 +616,9 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     uint64_t test_sector = alloc_sector();
     printf("test sector: %d\n", test_sector);
     free_sector(test_sector);
+
+    
+    draw_screen_framebuffer();
 
     //printf("Press any key to continue...\n");
     //getchar();
