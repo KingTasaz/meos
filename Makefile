@@ -12,7 +12,7 @@
 #        -> character colouring?
 #        -> note that all program printfs will go through here too so eventually change that
 #           to feed into their 'parent process' if they have one
-# [ ] - add kill_process to kill programs remotely (realistically just from kernel)
+# [x] - add kill_process to kill programs remotely (realistically just from kernel)
 #		  -> this will require changing some paging structures
 #		  -> allow passing in which pml4 table you want into the mapping functions
 #         -> look into linux direct map / physmap ? need to map all pml4s

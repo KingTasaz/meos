@@ -234,8 +234,36 @@ void do_process_exit(int code)
 
 void kill_process(program_t* target)
 {
-    // not sure how to implement this
-    // the page mappings are based on cr3 being the program's cr3
+    if (!target->alive)
+        return;
+
+    if (target == currentProgram) {
+        do_process_exit(-1);
+        return;
+    }
+
+    asm volatile ("cli");
+
+    target->exit_code = -1;
+    target->alive = false;
+    remove_from_priority_array(target);
+
+    uint64_t* target_pml4 = (uint64_t*)(KERNEL_virtualBase + target->cr3);
+
+    unmap_page_in(target_pml4, USER_ARGS_ADDR);
+    free_page(target->args_page);
+
+    unmap_page_in(target_pml4, USER_STACK_ADDR);
+    free_page(target->user_stack);
+
+    for (uint64_t i = 0; i < target->page_count; i++) {
+        uint64_t phys = unmap_page_in(target_pml4, USER_LOAD_ADDR + i * PAGE_SIZE);
+        free_page(phys);
+    }
+
+    kfree(target->kernel_stack);
+
+    asm volatile ("sti");
 }
 
 
@@ -312,6 +340,7 @@ program_t* create_program(inode_t* file)
     program->alive = true;
     program->exit_code = 0;
     program->cr3 = new_cr3;
+    program->capabilities = 0;
 
     program->page_count = pages;
     program->user_stack = stack_phys;

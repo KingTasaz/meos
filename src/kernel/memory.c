@@ -156,6 +156,8 @@ void memory_init(MemoryMapEntry* map, uint64_t count, uint64_t kernel_size)
 
     printf("Bitmap set.\n");
 
+    extend_physmap(highestAddress);
+
     printf("Testing Page Allocation...\n");
     debug_putc('A');
     uint64_t a = alloc_page();
@@ -320,12 +322,16 @@ uint64_t create_address_space(void)
 
 void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
 {
+    map_page_in(current_pml4(), virtualAddress, physicalAddress, flags);
+}
+
+void map_page_in(uint64_t* pml4, uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
+{
     uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
     uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
     uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
     uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
 
-    uint64_t* const pml4 = current_pml4();
     uint64_t* pdpt;
     uint64_t* pd;
     uint64_t* pt;
@@ -406,12 +412,17 @@ void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags)
 
 uint64_t getPhysicalAddress(uint64_t virtualAddress)
 {
+    return getPhysicalAddress_in(current_pml4(), virtualAddress);
+}
+
+
+uint64_t getPhysicalAddress_in(uint64_t* pml4, uint64_t virtualAddress)
+{
     uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
     uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
     uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
     uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
 
-    uint64_t* const pml4 = current_pml4();
     uint64_t* pdpt;
     uint64_t* pd;
     uint64_t* pt;
@@ -444,12 +455,17 @@ uint64_t getPhysicalAddress(uint64_t virtualAddress)
 
 uint64_t unmap_page(uint64_t virtualAddress)
 {
+    return unmap_page_in(current_pml4(), virtualAddress);
+}
+
+
+uint64_t unmap_page_in(uint64_t* pml4, uint64_t virtualAddress)
+{
     uint64_t pml4_index = (virtualAddress >> 39) & 0x1FF;
     uint64_t pdpt_index = (virtualAddress >> 30) & 0x1FF;
     uint64_t pd_index   = (virtualAddress >> 21) & 0x1FF;
     uint64_t pt_index   = (virtualAddress >> 12) & 0x1FF;
 
-    uint64_t* const pml4 = current_pml4();
     uint64_t* pdpt;
     uint64_t* pd;
     uint64_t* pt;
@@ -484,6 +500,39 @@ uint64_t unmap_page(uint64_t virtualAddress)
 }
 
 
+void extend_physmap(uint64_t max_physical)
+{
+    uint64_t* pdpt_high = (uint64_t*)(KERNEL_virtualBase + PDPT_HIGH_PHYS);
+    const uint64_t GB = 1ULL * 1024 * 1024 * 1024;
+
+    if (max_physical <= GB)
+        return;
+
+    uint64_t gigabytes_needed = (max_physical + GB - 1) / GB;
+
+    for (uint64_t g = 1; g < gigabytes_needed; g++)
+    {
+        if (pdpt_high[g] & PAGE_PRESENT)
+            continue;
+
+        uint64_t new_pd_phys = alloc_page();
+        uint64_t* new_pd = (uint64_t*)(KERNEL_virtualBase + new_pd_phys);
+        memset((char*)new_pd, 0, PAGE_SIZE);
+
+        uint64_t base_phys = g * GB;
+        for (uint64_t e = 0; e < 512; e++)
+            new_pd[e] = (base_phys + e * 0x200000ULL) | PAGE_PRESENT | PAGE_WRITE | PAGE_LARGE_SIZE;
+
+        pdpt_high[g] = new_pd_phys | PAGE_PRESENT | PAGE_WRITE;
+    }
+
+    uint64_t cr3;
+    asm volatile ("mov %%cr3, %0" : "=r"(cr3));
+    asm volatile ("mov %0, %%cr3" :: "r"(cr3) : "memory");  // flush tlb
+}
+
+
+// MARK: Mem Ops
 void memset(char* __restrict__ const dst, const byte value, const uint64_t size)
 {
     for (int i = 0; i < size; i++)

@@ -14,6 +14,10 @@
 #define PAGE_PAT (1 << 7)
 
 #define PML4_VIRTUAL (KERNEL_virtualBase + 0xB000)
+#define MASTER_PML4_PHYS 0xB000
+#define PDPT_HIGH_PHYS    0xE000
+
+void extend_physmap(uint64_t max_physical);
 
 typedef struct memstat_t {
     uint64_t total;
@@ -43,10 +47,13 @@ void free_page(uint64_t page);
 // Get the physical mapping from a virtual address  
 // useful to ensure pages arent staying allocated after unmapping
 uint64_t getPhysicalAddress(uint64_t virtualAddress);
+uint64_t getPhysicalAddress_in(uint64_t* pml4, uint64_t virtualAddress);
 
 // Map a virtual address to a physical one
 void map_page(uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags);
+void map_page_in(uint64_t* pml4, uint64_t virtualAddress, uint64_t physicalAddress, uint64_t flags);
 uint64_t unmap_page(uint64_t virtualAddress);
+uint64_t unmap_page_in(uint64_t* pml4, uint64_t virtualAddress);
 
 // Fill a packet with diagnostics about current memory usage  
 // This is done via passing a pointer because as i am making

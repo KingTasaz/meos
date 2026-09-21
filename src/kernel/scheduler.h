@@ -84,6 +84,8 @@ void delay(uint64_t milliseconds);
 #define USER_ARGS_ADDR 0x00500000
 #define USER_STACK_ADDR 0x00600000
 
+#define CAP_DRIVER 			(1 << 0)
+
 typedef struct task_t {
     uint64_t rsp;
 } task_t;
@@ -104,6 +106,7 @@ typedef struct program_t {
 	int exit_code;
 	kernel_context_t return_context;
 	uint64_t cr3;				// pml4 mapping
+	uint64_t capabilities;
 
 	uint64_t page_count;
 	uint64_t user_stack;
@@ -117,6 +120,8 @@ void scheduler_init(void);
 
 // Creates a new task to be added to scheduling
 program_t* create_program(inode_t* file);
+
+void kill_process(program_t* target);
 
 
 extern void jump_usermode(void (*entry)(char* args), void* stack, uint64_t args);
