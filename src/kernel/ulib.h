@@ -96,6 +96,27 @@ static inline void upt_framebuffer(void)
 }
 
 
+static inline uint64_t get_driver(char* name)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETDRIVER), "D"(name));
+    return r;
+}
+static inline uint64_t get_program_by_index(uint64_t index)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETPROGRAM), "D"(index));
+    return r;
+}
+static inline uint64_t get_number_programs(void)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETNPROG));
+    return r;
+}
+
+
+
 // MARK: Memory
 static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
 {

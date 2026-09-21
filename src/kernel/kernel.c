@@ -27,6 +27,14 @@ bool_t isPanic = false;
 
 tss_t* TSS = 0;
 
+typedef struct driver_t {
+    char name[32];
+    program_t* program;
+} driver_t;
+
+driver_t driverTable[256];
+uint64_t driverCount = 256;
+
 
 void halt(void)
 {
@@ -686,12 +694,17 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     tputc('a');
     draw_screen_framebuffer();
 
+    // Start Drivers
+    inode_t* graphics_file = get_file(NULL, "drv/feline.msd");
+    register_driver("graphics", graphics_file, CAP_FRAMEBUFFER);
+
     terminal_init();
 
     halt();
 }
 
 
+// MARK: String
 bool_t strncmp(const char* a, const char* b, uint64_t max)
 {
     uint64_t p = 0;
@@ -729,4 +742,48 @@ void strncpyb(char* dst, char* src, char**srcout, uint64_t max, char break_char)
     if (srcout)
         *srcout = src + p;
     dst[p] = '\0';
+}
+
+
+// MARK: Drivers
+program_t* get_driver(char* name)
+{
+    for (uint64_t i = 0; i < driverCount; i++)
+    {
+        if (!strncmp(name, driverTable[i].name, 31))
+        {
+            return driverTable->program;
+        }
+    }
+
+    return NULL;
+}
+
+
+void register_driver(char* name, inode_t* executable, uint64_t extra_capabilities)
+{
+    if (get_driver(name))
+        return;
+
+    for (uint64_t i = 0; i < driverCount; i++)
+    {
+        if (driverTable[i].name[0])
+            continue;
+
+        strncpy(driverTable[i].name, name, 31);
+        driverTable[i].program = create_program_with_capabilities(executable, 
+                                            CAP_DRIVER | extra_capabilities);
+        break;
+    }
+}
+
+void unregister_driver(program_t* program)
+{
+    for (uint64_t i = 0; i < driverCount; i++)
+    {
+        if (driverTable[i].program == program) {
+            driverTable[i].program = 0;
+            driverTable[i].name[0] = 0;
+        }
+    }
 }

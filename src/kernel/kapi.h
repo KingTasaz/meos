@@ -18,4 +18,8 @@
     #define SYS_GRAPHICS_SET 6      // set the current active framebuffer
     #define SYS_GRAPHICS_UPT 7      // update the screen
 
+#define SYS_GETDRIVER   5       // request program pointer to given driver
+#define SYS_GETPROGRAM  6       // request program pointer by index
+#define SYS_GETNPROG    7       // get the total number of running programs
+
 #endif

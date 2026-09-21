@@ -1,6 +1,7 @@
 #include "types.h"
 #include "kernel.h"     // IWYU pragma: keep
 #include "keyboard.h"
+#include "graphics.h"
 
 
 #define KEYBOARD_BUFFER_SIZE 256
@@ -119,13 +120,15 @@ char scancode_to_ascii(byte scancode)
         case 0x39: return ' ';
     }
 
-    printf("Unknown Scancode: %x ", scancode);
+    //printf("Unknown Scancode: %x ", scancode);
     return 0;
 }
 
 
 void keyboard_IRQ_handler(byte scancode)
 {
+    char key = scancode_to_ascii(scancode);
+
     // Shift
     if (scancode == SCANCODE_SHIFT) {
         shift = true;
@@ -172,13 +175,23 @@ void keyboard_IRQ_handler(byte scancode)
     }
 
 
+    // Keybinds
+    if (key == '1' && ctrl && super) {
+        set_current_screen(0);
+        return;
+    }
+    if (key == '2' && ctrl && super) {
+        set_current_screen(1);
+        return;
+    }
+
+
     if (scancode & 0x80 || ctrl || super || alt)
         return; // only want key DOWN
 
     if ((keyboard_write + 1) % KEYBOARD_BUFFER_SIZE == keyboard_read)
         return; // stop accepting keyboard input after buffer reaches max size
 
-    char key = scancode_to_ascii(scancode);
     keyboard_buffer[keyboard_write++] = key;
     keyboard_write %= KEYBOARD_BUFFER_SIZE;
 }

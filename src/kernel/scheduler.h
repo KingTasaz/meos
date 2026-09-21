@@ -121,6 +121,7 @@ void scheduler_init(void);
 
 // Creates a new task to be added to scheduling
 program_t* create_program(inode_t* file);
+program_t* create_program_with_capabilities(inode_t* file, uint64_t capabilities);
 
 void kill_process(program_t* target);
 
