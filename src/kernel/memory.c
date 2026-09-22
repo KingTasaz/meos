@@ -527,10 +527,16 @@ void extend_physmap(uint64_t max_physical)
 
 
 // MARK: Mem Ops
-void memset(char* __restrict__ const dst, const byte value, const uint64_t size)
+void memset(void* __restrict__ const dst, const byte value, const uint64_t size)
 {
     for (int i = 0; i < size; i++)
-        dst[i] = value;
+        ((char*)dst)[i] = value;
+}
+
+void memcpy(const void* __restrict__ dst, const void* __restrict__ src, const uint64_t size)
+{
+    for (int i = 0; i < size; i++)
+        ((char*)dst)[i] = ((char*)src)[i];
 }
 
 

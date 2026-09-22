@@ -1,6 +1,8 @@
 #ifndef KAPI_H
 #define KAPI_H
 
+#include "types.h"
+
 // Syscall codes
 #define SYS_EXIT        0       // exit program with exit code
 #define SYS_PUTC        1       // put a char to the program output
@@ -21,5 +23,14 @@
 #define SYS_GETDRIVER   5       // request program pointer to given driver
 #define SYS_GETPROGRAM  6       // request program pointer by index
 #define SYS_GETNPROG    7       // get the total number of running programs
+
+
+// Structs
+typedef struct {
+    char name[32];
+    uint64_t id;
+    uint64_t priority;
+    bool_t alive;
+} program_info_t;
 
 #endif

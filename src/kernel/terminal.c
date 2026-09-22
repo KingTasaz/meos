@@ -157,13 +157,13 @@ void mls(void)
 
 
 // Launch an executable / program in USER mode
-void launch(inode_t* file)
+void launch(inode_t* file, char* name)
 {
     if (!inode_getFlags(file, INODE_FLAG_EXECUTABLE)) {
         printf("This file is not an executable!\n");
     }
 
-    program_t* program = create_program(file);
+    program_t* program = create_program(file, name);
 
     if (!program) {
         printf("Failed to launch file.\n");
@@ -236,7 +236,7 @@ void execute(void)
     if (bin_dir) {
         inode_t* prog = get_file(bin_dir, command);
         if (prog) {
-            launch(prog);
+            launch(prog, command);
             found = true;
         }
     } else {
@@ -252,7 +252,7 @@ void execute(void)
     if (usr_bin_dir) {
         inode_t* prog = get_file(usr_bin_dir, command);
         if (prog) {
-            launch(prog);
+            launch(prog, command);
             found = true;
         }
     } else {
@@ -265,7 +265,7 @@ void execute(void)
     // search cwd
     inode_t* prog = get_file(cwd, command);
     if (prog) {
-        launch(prog);
+        launch(prog, command);
         found = true;
     }
 

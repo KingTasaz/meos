@@ -107,6 +107,7 @@ void scheduler_init(void)
 {
     program_t* kernel = &masterArray[masterCount++];
     
+    strncpy(kernel->name, "kernel", 31);
     kernel->id = 0;
     kernel->rsp = 0;    // unused
     kernel->kernel_stack = NULL;   // unused
@@ -196,6 +197,9 @@ __attribute__((noinline)) void finish_exit(void* kernel_stack, uint64_t user_sta
     // TODO: This does not delete the mapped page tables (pdpt pd pt) and only removes an entry from them
     // this is a memory leak and i will fix it later
 
+    // masterCount--; TODO are programs popped from array?? how should this work
+    //                ^^ probably just copy last program into popped slot i guess?
+
     unmap_page(USER_ARGS_ADDR);
     free_page(args_page);
     kfree(kernel_stack);
@@ -275,12 +279,12 @@ void kill_process(program_t* target)
     asm volatile ("sti");
 }
 
-program_t* create_program(inode_t* file)
+program_t* create_program(inode_t* file, char* name)
 {
-    return create_program_with_capabilities(file, 0);
+    return create_program_with_capabilities(file, name, 0);
 }
 
-program_t* create_program_with_capabilities(inode_t* file, uint64_t capabilities)
+program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities)
 {
 
     // Ensure executable
@@ -347,6 +351,7 @@ program_t* create_program_with_capabilities(inode_t* file, uint64_t capabilities
 
 
     // set up program
+    strncpy(program->name, name, 31);
     program->rsp = kframe_addr;
     program->kernel_stack = kstack;
     program->kernel_stack_top = kstack_top;
@@ -376,6 +381,14 @@ program_t* getCurrentProgram(void)
     return currentProgram;
 }
 
+
+bool_t copy_to_user(void* user_dst, const void* kernel_src, uint64_t len)
+{
+    // TODO: validate user_dst actually falls within the caller's own
+    // mapped, PAGE_USER region before writing
+    memcpy(user_dst, kernel_src, len);
+    return true;
+}
 
 // MARK: Syscalls
 uint64_t syscall_sub_framebuffer(uint64_t a1, uint64_t a2, uint64_t a3)
@@ -448,9 +461,25 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
         case SYS_GETDRIVER:
             return (uint64_t)get_driver((char*)a1);
         case SYS_GETPROGRAM:
-            if (a1 > masterCount)
+            if (a1 >= masterCount)
                 return 0;
-            return (uint64_t)&masterArray[a1];
+
+            program_info_t info;
+            program_t* src = &masterArray[a1];
+            memset(&info, 0, sizeof(info));
+            strncpy(info.name, src->name, sizeof(info.name) - 1);
+            info.id = src->id;
+            info.priority = src->priority;
+            info.alive = src->alive;
+
+            if (!info.name[0])
+                return 0;
+
+            void* dst = (void*)a2;   // caller-supplied buffer, see below
+            if (!copy_to_user(dst, &info, sizeof(info)))
+                return 0;
+
+            return 1;
         case SYS_GETNPROG:
             return masterCount;
         default:

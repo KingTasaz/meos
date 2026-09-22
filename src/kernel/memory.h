@@ -117,7 +117,8 @@ uint64_t unmap_page_in(uint64_t* pml4, uint64_t virtualAddress);
 void memstat(memstat_t* packet);
 
 // Fill a region of memory with a singular repeating value
-void memset(char* __restrict__ const dst, const byte value, const uint64_t size);
+void memset(void* __restrict__ const dst, const byte value, const uint64_t size);
+void memcpy(const void* __restrict__ dst, const void* __restrict__ src, const uint64_t size);
 
 static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
 {

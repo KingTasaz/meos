@@ -100,6 +100,7 @@ extern void restore_context(kernel_context_t* ctx, uint64_t retval);
 
 
 typedef struct program_t {
+	char name[32];
 	uint64_t id;				// index in program master array
 	uint64_t rsp;				// user mode context
 	uint64_t priority;			// 0 = highest, 2 = lowest
@@ -120,8 +121,8 @@ typedef struct program_t {
 void scheduler_init(void);
 
 // Creates a new task to be added to scheduling
-program_t* create_program(inode_t* file);
-program_t* create_program_with_capabilities(inode_t* file, uint64_t capabilities);
+program_t* create_program(inode_t* file, char* name);
+program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities);
 
 void kill_process(program_t* target);
 

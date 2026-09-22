@@ -102,10 +102,10 @@ static inline uint64_t get_driver(char* name)
     asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETDRIVER), "D"(name));
     return r;
 }
-static inline uint64_t get_program_by_index(uint64_t index)
+static inline uint64_t get_program_by_index(uint64_t index, program_info_t* program)
 {
     uint64_t r;
-    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETPROGRAM), "D"(index));
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETPROGRAM), "D"(index), "S"(program));
     return r;
 }
 static inline uint64_t get_number_programs(void)

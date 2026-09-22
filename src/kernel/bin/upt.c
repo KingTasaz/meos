@@ -13,7 +13,22 @@ void _start(char* args)
         putc(*mystr++);
 
     uint64_t graphics = get_driver("graphics");
-    printf("graphics dirver: %x\n", graphics);
+    printf("graphics dirver: %x\n\n\n", graphics);
+
+    uint64_t numPrograms = get_number_programs();
+    printf("Current Running Programs (%d):\n", numPrograms);
+    for (uint64_t i = 0; i < numPrograms+1; i++)
+    {
+        program_info_t p;
+        uint64_t ok = get_program_by_index(i, &p);
+        if (!ok)
+            continue;
+        printf(" - %d   %s (%d)", p.id, p.name, p.priority);
+        if (!p.alive)
+            printf("( STOPPED )");
+        putc('\n');
+        //printf(" - %d   %s\n", i, (char*)p);
+    }
 
     while (*mystr2)
         putc(*mystr2++);
