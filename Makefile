@@ -23,10 +23,11 @@
 # [x] - add share_mem_map to share PHYSICAL pages into programs (e.g. shared framebuffer)
 # [x] - create small driver mapping table (program_t* drivers[])
 # [x] - add syscall(GET_DRIVER, DRIVER_ID) to get handles to running driver programs
+# [x] - Provide user programs with a malloc() function (prob just map directly to kmalloc)
 # [ ] - add syscall(SEND) and syscall(RECEIVE) for 'mailboxes' on each program
 #        -> for sending, i assume each program will have a specific area for 'output' so it just passes size and target
 #        -> for receiving, can probably use args page as package array so recv might not even need to be a syscall?
-# [ ] - give graphics.c a function to create a new framebuffer + switching between current buffer
+# [x] - give graphics.c a function to create a new framebuffer + switching between current buffer
 # [ ] - create Feline (the window manager) and give it a framebuffer from graphics.c
 #		 -> and switch to that framebuffer
 #		 -> programs can send a letter asking for a new window with width, height, and a physical pointer to its buffer
@@ -41,6 +42,11 @@
 #           -> otherwise, discard the call
 #
 #		 =======================================================
+#
+#	Optimizations:
+#								check all the TODOs
+#								gpu acceleration (virtio-gpu)
+#
 #
 #	Next Major Goals:	
 #								Resource Monitoring

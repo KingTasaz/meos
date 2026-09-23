@@ -1,6 +1,36 @@
 #include "../ulib.h"
 #include "stdio.h"
 
+
+/*
+        MEOS Window Manager Protocol
+
+From program-side:
+    - launch
+    - acquire graphics driver
+    - ask to create a window (pass in dimensions)
+    - recieve window handle (containing dimensions, ebuffer, and vbuffer)
+    - write graphics data to vbuffer
+    - get event inputs from ebuffer
+    - tell driver when to redraw window
+    - eventually, tell driver to close window
+
+
+From driver-side:
+    - when a program requests a window:
+        - validate dimensions
+        - allocate buffer
+        - create window handle
+
+    - window handles:
+        - contain info about windows like position, name, owner + whatever program window has
+
+    - every frame:
+        - if anything has changed, redraw buffer
+        - if a window's process is no longer alive, drop its window
+
+*/
+
 typedef struct framebuffer_t {
     uint64_t id;
     uint32_t* buffer;
@@ -35,6 +65,17 @@ void flood_screen(uint8_t r, uint8_t g, uint8_t b)
 {
     fill_rect(0, 0, framebuffer.width, framebuffer.height, r, g, b);
 }
+
+/*
+void draw_image(uint32_t x, uint32_t y, uint32_t* pixels, uint32_t img_w, uint32_t img_h)
+{
+    for (uint32_t row = 0; row < img_h; row++) {
+        uint32_t* dst = (uint32_t*)((uint8_t*)framebuffer.buffer + (y + row) * framebuffer.pitch) + x;
+        uint32_t* src = pixels + row * img_w;
+        fast_memcpy32(dst, src, img_w);
+    }
+}
+*/
 
 __attribute__((section(".text.start")))
 void _start(char* args)

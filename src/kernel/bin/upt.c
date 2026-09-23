@@ -30,6 +30,13 @@ void _start(char* args)
         //printf(" - %d   %s\n", i, (char*)p);
     }
 
+    printf("\nmalloc() test:\n");
+    void* a = malloc(1024);
+    void* b = malloc(1024 * 10);
+    printf("a: %x    b: %x\n", a, b);
+    free(a);
+    free(b);
+
     while (*mystr2)
         putc(*mystr2++);
 

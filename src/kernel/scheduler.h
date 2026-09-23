@@ -81,6 +81,7 @@ void delay(uint64_t milliseconds);
 #define USER_LOAD_ADDR 			0x00400000   // user.ld 
 #define USER_ARGS_ADDR 			0x00500000
 #define USER_STACK_ADDR 		0x00600000
+#define USER_HEAP_ADDR 			0x20000000
 #define SHARED_FB_VIRT_ADDR 	0x10000000ULL
 
 #define CAP_KERNEL			(1 << 0)	// Kernel Process
@@ -115,6 +116,8 @@ typedef struct program_t {
 	void* kernel_stack;			// private ring0 stack
 	uint64_t kernel_stack_top;
 	uint64_t args_page;
+	uint64_t heap_brk;
+	uint64_t heap_mapped_end;
 } program_t;
 
 

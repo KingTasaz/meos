@@ -23,6 +23,7 @@
 #define SYS_GETDRIVER   5       // request program pointer to given driver
 #define SYS_GETPROGRAM  6       // request program pointer by index
 #define SYS_GETNPROG    7       // get the total number of running programs
+#define SYS_SBRK        8       // memory requests
 
 
 // Structs

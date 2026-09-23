@@ -6,6 +6,8 @@
 
 // ulib.c is intended for user programs, not the kernel
 
+#define NULL ((void*)0)
+
 
 // MARK: Syscalls
 static inline void putc(char c)
@@ -115,12 +117,73 @@ static inline uint64_t get_number_programs(void)
     return r;
 }
 
+static inline uint64_t sbrk(uint64_t increment)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_SBRK), "D"(increment));
+    return r;
+}
+
 
 
 // MARK: Memory
 static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
 {
     asm volatile ("rep stosl" : "+D"(dst), "+c"(count) : "a"(value) : "memory");
+}
+
+
+typedef struct malloc_header {
+    uint64_t size;
+    struct malloc_header* next;
+    bool_t free;
+} malloc_header_t;
+
+#define MALLOC_ALIGN 16
+#define HEADER_SIZE ((sizeof(malloc_header_t) + MALLOC_ALIGN - 1) & ~(MALLOC_ALIGN - 1))
+
+static malloc_header_t* free_list = 0;
+
+static inline void* malloc(uint64_t size)
+{
+    if (!size)
+        return NULL;
+    size = (size + MALLOC_ALIGN - 1) & ~(MALLOC_ALIGN - 1);
+
+    malloc_header_t* prev = 0;
+    malloc_header_t* cur = free_list;
+    while (cur) {
+        if (cur->free && cur->size >= size) {
+            cur->free = false;
+            return (void*)((uint8_t*)cur + HEADER_SIZE);
+        }
+        prev = cur;
+        cur = cur->next;
+    }
+
+    int64_t base = sbrk((int64_t)(HEADER_SIZE + size));
+    if (base == -1)
+        return NULL;
+
+    malloc_header_t* blk = (malloc_header_t*)base;
+    blk->size = size;
+    blk->free = false;
+    blk->next = 0;
+
+    if (prev)
+        prev->next = blk;
+    else
+        free_list = blk;
+
+    return (void*)((uint8_t*)blk + HEADER_SIZE);
+}
+
+static inline void free(void* ptr)
+{
+    if (!ptr)
+        return;
+    malloc_header_t* blk = (malloc_header_t*)((uint8_t*)ptr - HEADER_SIZE);
+    blk->free = true;
 }
 
 #endif

@@ -231,6 +231,11 @@ void do_process_exit(int code)
 
     remove_from_priority_array(dying);
 
+    for (uint64_t addr = USER_HEAP_ADDR; addr < dying->heap_mapped_end; addr += PAGE_SIZE) {
+        uint64_t phys = unmap_page(addr);
+        free_page(phys);
+    }
+
     void* kstack   = dying->kernel_stack;
     uint64_t ustack = dying->user_stack;
     uint64_t pcount = dying->page_count;
@@ -271,6 +276,11 @@ void kill_process(program_t* target)
 
     for (uint64_t i = 0; i < target->page_count; i++) {
         uint64_t phys = unmap_page_in(target_pml4, USER_LOAD_ADDR + i * PAGE_SIZE);
+        free_page(phys);
+    }
+
+    for (uint64_t addr = USER_HEAP_ADDR; addr < target->heap_mapped_end; addr += PAGE_SIZE) {
+        uint64_t phys = unmap_page_in(target_pml4, addr);
         free_page(phys);
     }
 
@@ -363,6 +373,8 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     program->page_count = pages;
     program->user_stack = stack_phys;
     program->args_page = (uint64_t)args_phys_page;
+    program->heap_brk = USER_HEAP_ADDR;
+    program->heap_mapped_end = USER_HEAP_ADDR;
 
     // insert into priority level (start program)
     bool_t slotted = setNewProgramPriority(program, 2);
@@ -438,6 +450,31 @@ uint64_t syscall_sub_framebuffer(uint64_t a1, uint64_t a2, uint64_t a3)
 }
 
 
+uint64_t syscall_sub_sbrk(uint64_t increment)
+{
+    uint64_t old_brk = currentProgram->heap_brk;
+
+    if (increment == 0)
+        return old_brk;
+
+    uint64_t new_brk = old_brk + increment;
+
+    uint64_t new_mapped_end = (new_brk + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    while (currentProgram->heap_mapped_end < new_mapped_end)
+    {
+        uint64_t phys = alloc_page();
+        if (!phys)
+            return (uint64_t)-1;
+        map_page(currentProgram->heap_mapped_end, phys, PAGE_WRITE | PAGE_USER);
+        currentProgram->heap_mapped_end += PAGE_SIZE;
+    }
+    // if (increment < 0): shrink instead
+
+    currentProgram->heap_brk = new_brk;
+    return old_brk;
+}
+
+
 uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
     //printf("syscall %d %d %d %d\n", num, a1, a2, a3);
@@ -482,6 +519,8 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             return 1;
         case SYS_GETNPROG:
             return masterCount;
+        case SYS_SBRK:
+            return syscall_sub_sbrk(a1);
         default:
             return (uint64_t)-1;
     }
