@@ -474,6 +474,35 @@ uint64_t syscall_sub_sbrk(uint64_t increment)
     return old_brk;
 }
 
+uint64_t syscall_sub_sbrk_from_phys_in(uint64_t increment, uint64_t malloc_ptr, program_t* program)
+{
+    if (!(currentProgram->capabilities & CAP_DRIVER))
+        return 0;
+
+    uint64_t old_brk = program->heap_brk;
+    uint64_t* target_pml4 = (uint64_t*)(KERNEL_virtualBase + program->cr3);
+
+    if (increment == 0)
+        return old_brk;
+
+    uint64_t new_brk = old_brk + increment;
+
+    uint64_t new_mapped_end = (new_brk + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    uint64_t i = 0;
+    while (program->heap_mapped_end < new_mapped_end)
+    {
+        map_page_in(target_pml4, program->heap_mapped_end, 
+            getPhysicalAddress(malloc_ptr + i * PAGE_SIZE), 
+            PAGE_WRITE | PAGE_USER);
+        program->heap_mapped_end += PAGE_SIZE;
+        i++;
+    }
+    // if (increment < 0): shrink instead
+
+    program->heap_brk = new_brk;
+    return old_brk;
+}
+
 
 uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
@@ -496,6 +525,8 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
         case SYS_GRAPHICS:
             return syscall_sub_framebuffer(a1, a2, a3);
         case SYS_GETDRIVER:
+            if (!a1)
+                return (uint64_t)currentProgram;
             return (uint64_t)get_driver((char*)a1);
         case SYS_GETPROGRAM:
             if (a1 >= masterCount)
@@ -521,6 +552,8 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             return masterCount;
         case SYS_SBRK:
             return syscall_sub_sbrk(a1);
+        case SYS_MAPPROG:
+            return syscall_sub_sbrk_from_phys_in(a1, a2, (program_t*)a3);
         default:
             return (uint64_t)-1;
     }

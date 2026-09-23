@@ -104,6 +104,12 @@ static inline uint64_t get_driver(char* name)
     asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETDRIVER), "D"(name));
     return r;
 }
+static inline void* get_process(void)
+{
+    void* r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETDRIVER), "D"(0));
+    return r;
+}
 static inline uint64_t get_program_by_index(uint64_t index, program_info_t* program)
 {
     uint64_t r;
@@ -123,6 +129,12 @@ static inline uint64_t sbrk(uint64_t increment)
     asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_SBRK), "D"(increment));
     return r;
 }
+static inline void* share_program_memory(uint64_t size, void* malloc_ptr, void* program)
+{
+    void* r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_MAPPROG), "D"(size), "S"(malloc_ptr), "d"(program));
+    return r;
+}
 
 
 
@@ -132,6 +144,10 @@ static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
     asm volatile ("rep stosl" : "+D"(dst), "+c"(count) : "a"(value) : "memory");
 }
 
+static inline void fast_memcpy32(uint32_t* dst, uint32_t* src, uint64_t count)
+{
+    asm volatile ("rep movsl" : "+D"(dst), "+S"(src), "+c"(count) :: "memory");
+}
 
 typedef struct malloc_header {
     uint64_t size;
@@ -185,5 +201,15 @@ static inline void free(void* ptr)
     malloc_header_t* blk = (malloc_header_t*)((uint8_t*)ptr - HEADER_SIZE);
     blk->free = true;
 }
+
+
+// MARK: Windows
+typedef struct window_t {
+    uint64_t id;        // id so user program can access window
+    uint64_t width;     // window width
+    uint64_t height;    // window height
+    uint32_t* vbuffer;  // (width * height) pixels
+    uint64_t size;      // width * height
+} window_t;
 
 #endif

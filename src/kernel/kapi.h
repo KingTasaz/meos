@@ -24,6 +24,7 @@
 #define SYS_GETPROGRAM  6       // request program pointer by index
 #define SYS_GETNPROG    7       // get the total number of running programs
 #define SYS_SBRK        8       // memory requests
+#define SYS_MAPPROG     9       // Map given physical page to external program table
 
 
 // Structs

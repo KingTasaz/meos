@@ -31,6 +31,7 @@ From driver-side:
 
 */
 
+// MARK: Structs
 typedef struct framebuffer_t {
     uint64_t id;
     uint32_t* buffer;
@@ -40,10 +41,32 @@ typedef struct framebuffer_t {
     uint32_t pitch;
     uint8_t bpp;
 } framebuffer_t;
-
 framebuffer_t framebuffer = {0};
 
 
+#define window_name_maxlen 32
+
+typedef struct window_private {
+    // Public Subsection (window_t):
+    uint64_t id;        // id so user program can access window
+    uint64_t width;     // window width
+    uint64_t height;    // window height
+    uint32_t* vbuffer;  // (width * height) pixels
+    uint64_t size;      // width * height
+
+    // Private:
+    uint64_t owner;     // program_t owner handle
+    char name[32];      // window name
+    uint32_t* realbuffer;
+    uint64_t winx;      // window x position
+    uint64_t winy;      // window y position
+    bool_t assigned;    // window slot assigned
+} window_private;
+window_private windowSlots[16] = {0};
+const uint64_t maxWindows = 16;
+
+
+// MARK: Buffer Operations
 __attribute__((optimize("O2")))
 void fill_rect(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint8_t r, uint8_t g, uint8_t b)
 {
@@ -77,6 +100,103 @@ void draw_image(uint32_t x, uint32_t y, uint32_t* pixels, uint32_t img_w, uint32
 }
 */
 
+// MARK: Window Controls
+int64_t get_window_slot(void)
+{
+    for (uint64_t i = 0; i < maxWindows; i++)
+    {
+        if (!windowSlots[i].assigned) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height, window_t* handle)
+{
+    if (!width || !height || !name || !*name)
+        return false;
+
+    if (width > framebuffer.width)
+        width = framebuffer.width;
+
+    if (height > framebuffer.height)
+        height = framebuffer.height;
+
+    const uint64_t size = width * height * sizeof(uint32_t);
+    void* vbuffer = malloc(size);
+    if (!vbuffer)
+        return false;
+
+    const int64_t winID = get_window_slot();
+    const void* pbuffer = share_program_memory(size, vbuffer, get_process());
+
+    if (winID == -1)
+        return false;
+
+    window_private* const window = &windowSlots[winID];
+
+    window->id = winID;
+    window->realbuffer = vbuffer;
+    window->width = width;
+    window->height = height;
+    window->size = size;
+    window->owner = owner;
+    window->winx = 200;
+    window->winy = 200;
+    for (uint64_t i = 0; i < window_name_maxlen-1; i++) {
+        if (!name[i])
+            break;
+        window->name[i] = name[i];
+    }
+    window->name[window_name_maxlen-1] = '0';
+
+    handle->id = winID;
+    handle->vbuffer = (uint32_t*)pbuffer;
+    handle->width = width;
+    handle->height = height;
+    handle->size = size;
+
+    window->assigned = true;
+    return true;
+}
+
+void handle_mail(void)
+{
+
+}
+
+void draw_windows(void)
+{
+    flood_screen(0, 0, 0);
+
+    for (uint64_t i = 0; i < maxWindows; i++)
+    {
+        window_private* win = &windowSlots[i];
+
+        if (!win->assigned)
+            continue;
+
+        for (uint64_t r = 0; r < windowSlots[i].height; r++)
+        {
+            if (win->winy + r >= framebuffer.height)
+                break;
+
+            uint64_t offset_left = win->winx < 0 ? -win->winx : 0;
+            uint64_t width = (win->winx + win->width > framebuffer.width) ? (framebuffer.width - win->winx) : win->width;
+            width -= offset_left;
+
+            fast_memcpy32(
+                (uint32_t*)((uint8_t*)framebuffer.buffer + (win->winy + r) * framebuffer.pitch + (win->winx + offset_left) * 4),
+                (uint32_t*)((uint8_t*)win->realbuffer + r * win->width + offset_left * 4),
+                width
+            );
+        }
+    }
+}
+
+// MARK: Entrypoint
 __attribute__((section(".text.start")))
 void _start(char* args)
 {
@@ -99,13 +219,22 @@ void _start(char* args)
         framebuffer.id, framebuffer.buffer, framebuffer.size, framebuffer.width, framebuffer.height,
         framebuffer.pitch, framebuffer.bpp);
 
-    flood_screen(255, 255, 255);
     set_framebuffer(framebuffer.id);
     upt_framebuffer();
 
+    // Temporary Window Testing
+    window_t w;
+    create_window("Test", (uint64_t)get_process(), 300, 300, &w);
+    fast_memset32(w.vbuffer, 0xFF00FFFF, w.size / 4);
+
     while (1) {
+        handle_mail();
+        draw_windows();
         upt_framebuffer();
         tdelay(16);
+
+        windowSlots[w.id].winx += 10;
+        windowSlots[w.id].winy += 20;
     }
 
     printf("Exit");
