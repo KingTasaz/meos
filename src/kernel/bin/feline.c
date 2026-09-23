@@ -178,10 +178,16 @@ void draw_windows(void)
         if (!win->assigned)
             continue;
 
+        if (win->winy > framebuffer.height)
+            win->winy = -win->height;
+
+        if (win->winx > framebuffer.width)
+            win->winx = win->winx;
+
         for (uint64_t r = 0; r < windowSlots[i].height; r++)
         {
             if (win->winy + r >= framebuffer.height)
-                break;
+                continue;
 
             uint64_t offset_left = win->winx < 0 ? -win->winx : 0;
             uint64_t width = (win->winx + win->width > framebuffer.width) ? (framebuffer.width - win->winx) : win->width;
