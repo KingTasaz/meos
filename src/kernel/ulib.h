@@ -136,6 +136,17 @@ static inline void* share_program_memory(uint64_t size, void* malloc_ptr, void* 
     return r;
 }
 
+static inline void msend(uint64_t target, uint64_t size, uint8_t* data)
+{
+    asm volatile ("int $0x80" :: "a"(SYS_SEND), "D"(target), "S"(size), "d"(data));
+}
+static inline uint64_t mrecv(uint8_t* buffer)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_RECV), "D"(buffer));
+    return r;
+}
+
 
 
 // MARK: Memory
@@ -202,6 +213,12 @@ static inline void free(void* ptr)
     blk->free = true;
 }
 
+static inline void strcpy(char* dst, char* src)
+{
+    while (*src)
+        *dst++ = *src++;
+}
+
 
 // MARK: Windows
 typedef struct window_t {
@@ -211,5 +228,23 @@ typedef struct window_t {
     uint32_t* vbuffer;  // (width * height) pixels
     uint64_t size;      // width * height
 } window_t;
+
+#define GRPHXRQ_CREATE_WINDOW       1       // request to create a window
+#define GRPHXRS_WINDOW_CREATED      2       // window is created
+#define GRPHXRQ_WINDOW_DESTROY      3       // destroy window
+typedef struct graphics_interaction {
+    uint64_t program;
+    uint64_t request;
+    union data {
+        struct create_window {
+            char name[32];
+            uint64_t width;
+            uint64_t height;
+        } create_window;
+        struct window_created {
+            window_t winData;
+        } window_created;
+    } data;
+} graphics_interaction;
 
 #endif

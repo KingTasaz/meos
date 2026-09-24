@@ -25,6 +25,8 @@
 #define SYS_GETNPROG    7       // get the total number of running programs
 #define SYS_SBRK        8       // memory requests
 #define SYS_MAPPROG     9       // Map given physical page to external program table
+#define SYS_SEND        10      // send data to a program
+#define SYS_RECV        11      // receieve the oldest piece of mail
 
 
 // Structs

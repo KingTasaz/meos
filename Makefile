@@ -24,7 +24,7 @@
 # [x] - create small driver mapping table (program_t* drivers[])
 # [x] - add syscall(GET_DRIVER, DRIVER_ID) to get handles to running driver programs
 # [x] - Provide user programs with a malloc() function (prob just map directly to kmalloc)
-# [ ] - add syscall(SEND) and syscall(RECEIVE) for 'mailboxes' on each program
+# [x] - add syscall(SEND) and syscall(RECEIVE) for 'mailboxes' on each program
 #        -> for sending, i assume each program will have a specific area for 'output' so it just passes size and target
 #        -> for receiving, can probably use args page as package array so recv might not even need to be a syscall?
 # [x] - give graphics.c a function to create a new framebuffer + switching between current buffer

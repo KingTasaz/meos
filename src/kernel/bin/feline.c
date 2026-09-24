@@ -45,6 +45,8 @@ framebuffer_t framebuffer = {0};
 
 
 #define window_name_maxlen 32
+uint64_t win_create_x = 100;
+uint64_t win_create_y = 100;
 
 typedef struct window_private {
     // Public Subsection (window_t):
@@ -64,6 +66,8 @@ typedef struct window_private {
 } window_private;
 window_private windowSlots[16] = {0};
 const uint64_t maxWindows = 16;
+
+uint8_t mailbuffer[256];
 
 
 // MARK: Buffer Operations
@@ -128,6 +132,7 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
     void* vbuffer = malloc(size);
     if (!vbuffer)
         return false;
+    fast_memset32(vbuffer, 0xFF00FFFF, size / 4);
 
     const int64_t winID = get_window_slot();
     const void* pbuffer = share_program_memory(size, vbuffer, get_process());
@@ -143,8 +148,10 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
     window->height = height;
     window->size = size;
     window->owner = owner;
-    window->winx = 200;
-    window->winy = 200;
+    window->winx = win_create_x;
+    win_create_x += 300;
+    window->winy = win_create_y;
+    win_create_y += 50;
     for (uint64_t i = 0; i < window_name_maxlen-1; i++) {
         if (!name[i])
             break;
@@ -164,7 +171,38 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
 
 void handle_mail(void)
 {
+    uint64_t size = mrecv(mailbuffer);
+    if (!size)
+        return;
 
+    graphics_interaction* rq = (graphics_interaction*)mailbuffer;
+    graphics_interaction response;
+
+
+    switch (rq->request)
+    {
+        case GRPHXRQ_CREATE_WINDOW:
+            window_t win;
+            bool_t success = create_window(rq->data.create_window.name,
+                rq->program, rq->data.create_window.width, rq->data.create_window.height, &win);
+            if (!success)
+            {
+                // send window fail
+                return;
+            }
+            response.request = GRPHXRS_WINDOW_CREATED;
+            response.program = rq->program;
+            response.data.window_created.winData.id = win.id;
+            response.data.window_created.winData.width = win.width;
+            response.data.window_created.winData.height = win.height;
+            response.data.window_created.winData.size = win.size;
+            response.data.window_created.winData.vbuffer = win.vbuffer;
+            msend(rq->program, sizeof(graphics_interaction), (uint8_t*)&response);
+            return;
+
+        case GRPHXRQ_WINDOW_DESTROY:
+            return;
+    }
 }
 
 void draw_windows(void)
@@ -239,8 +277,8 @@ void _start(char* args)
         upt_framebuffer();
         tdelay(16);
 
-        windowSlots[w.id].winx += 10;
-        windowSlots[w.id].winy += 20;
+        //windowSlots[w.id].winx += 10;
+        //windowSlots[w.id].winy += 20;
     }
 
     printf("Exit");

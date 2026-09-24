@@ -236,6 +236,8 @@ void do_process_exit(int code)
         free_page(phys);
     }
 
+    kfree(dying->mailbox);
+
     void* kstack   = dying->kernel_stack;
     uint64_t ustack = dying->user_stack;
     uint64_t pcount = dying->page_count;
@@ -273,6 +275,8 @@ void kill_process(program_t* target)
 
     unmap_page_in(target_pml4, USER_STACK_ADDR);
     free_page(target->user_stack);
+
+    kfree(target->mailbox);
 
     for (uint64_t i = 0; i < target->page_count; i++) {
         uint64_t phys = unmap_page_in(target_pml4, USER_LOAD_ADDR + i * PAGE_SIZE);
@@ -346,6 +350,8 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
 
     // load args into program
     //strncpy((char*)USER_ARGS_ADDR, args, PAGE_SIZE);
+
+    program->mailbox = kmalloc(sizeof(program_mailbox));
 
 
     // set up return stack
@@ -503,6 +509,50 @@ uint64_t syscall_sub_sbrk_from_phys_in(uint64_t increment, uint64_t malloc_ptr, 
     return old_brk;
 }
 
+void syscall_sub_sendmail(program_t* target, uint64_t size, uint8_t* data)
+{
+    program_mailbox* dm = target->mailbox;
+
+    const uint64_t headsize = sizeof(uint64_t);
+
+    if ((dm->mailEnd < dm->mailRead) && ((dm->mailEnd + size + headsize) % sizeof(dm->mail) > dm->mailRead))
+        return;
+
+    if ((dm->mailEnd + size + headsize > sizeof(dm->mail)) && ((dm->mailEnd + size + headsize) % sizeof(dm->mail) > dm->mailRead))
+        return;
+
+    *(uint64_t*)(dm->mail + dm->mailEnd) = size;
+    dm->mailEnd += sizeof(uint64_t);
+
+    for (uint64_t i = 0; i < size; i++)
+    {
+        dm->mail[dm->mailEnd++] = data[i];
+        dm->mailEnd %= sizeof(dm->mail);
+    }
+
+    dm->inboxCount++;
+}
+
+uint64_t syscall_sub_readmail(uint8_t* buffer)
+{
+    program_mailbox* cm = currentProgram->mailbox;
+
+    if (!cm->inboxCount)
+        return 0;
+
+    uint64_t size = *(uint64_t*)(cm->mail + cm->mailRead);
+    cm->mailRead += sizeof(uint64_t);
+
+    for (uint64_t i = 0; i < size; i++)
+    {
+        buffer[i] = cm->mail[cm->mailRead++];
+        cm->mailRead %= sizeof(cm->mail);
+    }
+
+    cm->inboxCount--;
+    return size;
+}
+
 
 uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 {
@@ -554,6 +604,11 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             return syscall_sub_sbrk(a1);
         case SYS_MAPPROG:
             return syscall_sub_sbrk_from_phys_in(a1, a2, (program_t*)a3);
+        case SYS_SEND:
+            syscall_sub_sendmail((program_t*)a1, a2, (uint8_t*)a3);
+            return 0;
+        case SYS_RECV:
+            return syscall_sub_readmail((uint8_t*)a1);
         default:
             return (uint64_t)-1;
     }

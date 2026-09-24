@@ -100,6 +100,15 @@ extern uint64_t save_context(kernel_context_t* ctx);
 extern void restore_context(kernel_context_t* ctx, uint64_t retval);
 
 
+typedef struct program_mailbox {
+	uint64_t mailStart;			// Mail protocol:
+	uint64_t mailEnd;			// The kernel will handle sending mail to programs on request
+	uint64_t mailRead;			// programs are responsible for periodically checking their mail.
+	uint8_t mail[256];			// Otherwise, a full mailbox cannot recieve more mail and calls
+	uint64_t inboxCount;		// will be dropped.
+} program_mailbox;
+
+
 typedef struct program_t {
 	char name[32];
 	uint64_t id;				// index in program master array
@@ -118,6 +127,8 @@ typedef struct program_t {
 	uint64_t args_page;
 	uint64_t heap_brk;
 	uint64_t heap_mapped_end;
+
+	program_mailbox* mailbox;
 } program_t;
 
 
