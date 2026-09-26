@@ -147,6 +147,19 @@ static inline uint64_t mrecv(uint8_t* buffer)
     return r;
 }
 
+static inline uint64_t fgetFile(char* absolute_path)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETFILE), "D"(absolute_path));
+    return r;
+}
+static inline bool_t fread(uint64_t inode, uint64_t size, void* buffer)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_FREAD), "D"(inode), "S"(size), "d"(buffer));
+    return (bool_t)r;
+}
+
 
 
 // MARK: Memory
@@ -168,6 +181,7 @@ typedef struct malloc_header {
 
 #define MALLOC_ALIGN 16
 #define HEADER_SIZE ((sizeof(malloc_header_t) + MALLOC_ALIGN - 1) & ~(MALLOC_ALIGN - 1))
+#define PAGE_SIZE 4096
 
 static malloc_header_t* free_list = 0;
 
@@ -203,6 +217,24 @@ static inline void* malloc(uint64_t size)
         free_list = blk;
 
     return (void*)((uint8_t*)blk + HEADER_SIZE);
+}
+
+static inline void* valloc(uint64_t size)
+{
+    if (!size)
+        return NULL;
+
+    uint64_t cur = sbrk(0);                                  // peek, no side effects
+    uint64_t aligned = (cur + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    uint64_t pad = aligned - cur;
+
+    size = (size + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+
+    uint64_t base = sbrk((int64_t)(pad + size));
+    if (base == (uint64_t)-1)
+        return NULL;
+
+    return (void*)(base + pad);
 }
 
 static inline void free(void* ptr)

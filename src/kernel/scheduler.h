@@ -83,6 +83,7 @@ void delay(uint64_t milliseconds);
 #define USER_STACK_ADDR 		0x00600000
 #define USER_HEAP_ADDR 			0x20000000
 #define SHARED_FB_VIRT_ADDR 	0x10000000ULL
+#define USER_SHARED_ADDR 		0x30000000ULL
 
 #define CAP_KERNEL			(1 << 0)	// Kernel Process
 #define CAP_DRIVER 			(1 << 1)	// Driver Process (just a label)
@@ -127,6 +128,7 @@ typedef struct program_t {
 	uint64_t args_page;
 	uint64_t heap_brk;
 	uint64_t heap_mapped_end;
+	uint64_t shared_next;
 
 	program_mailbox* mailbox;
 } program_t;

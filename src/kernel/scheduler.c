@@ -288,6 +288,8 @@ void kill_process(program_t* target)
         free_page(phys);
     }
 
+    // TODO: Unmap (but not free) user shared addresses here and in end process
+
     kfree(target->kernel_stack);
 
     asm volatile ("sti");
@@ -338,8 +340,8 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     void* stack_top = (void*)(USER_STACK_ADDR + PAGE_SIZE);
 
     // allocate kernel stack
-    void* kstack = kmalloc(1024);
-    uint64_t kstack_top = (uint64_t)kstack + 1024;
+    void* kstack = kmalloc(4096);
+    uint64_t kstack_top = (uint64_t)kstack + 4096;
 
     // allocate program arguments
     void* args_phys_page = (void*)alloc_page();
@@ -352,6 +354,9 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     //strncpy((char*)USER_ARGS_ADDR, args, PAGE_SIZE);
 
     program->mailbox = kmalloc(sizeof(program_mailbox));
+    program->mailbox->inboxCount = 0;
+    program->mailbox->mailEnd = 0;
+    program->mailbox->mailRead = 0;
 
 
     // set up return stack
@@ -381,6 +386,7 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     program->args_page = (uint64_t)args_phys_page;
     program->heap_brk = USER_HEAP_ADDR;
     program->heap_mapped_end = USER_HEAP_ADDR;
+    program->shared_next = USER_SHARED_ADDR;
 
     // insert into priority level (start program)
     bool_t slotted = setNewProgramPriority(program, 2);
@@ -480,33 +486,29 @@ uint64_t syscall_sub_sbrk(uint64_t increment)
     return old_brk;
 }
 
-uint64_t syscall_sub_sbrk_from_phys_in(uint64_t increment, uint64_t malloc_ptr, program_t* program)
+uint64_t syscall_sub_share_memory(uint64_t size, uint64_t malloc_ptr, program_t* target)
 {
     if (!(currentProgram->capabilities & CAP_DRIVER))
         return 0;
 
-    uint64_t old_brk = program->heap_brk;
-    uint64_t* target_pml4 = (uint64_t*)(KERNEL_virtualBase + program->cr3);
+    if (!size || !target)
+        return 0;
 
-    if (increment == 0)
-        return old_brk;
+    if (malloc_ptr & (PAGE_SIZE - 1))
+        return 0;
 
-    uint64_t new_brk = old_brk + increment;
+    uint64_t* target_pml4 = (uint64_t*)(KERNEL_virtualBase + target->cr3);
+    uint64_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
+    uint64_t base = target->shared_next;
 
-    uint64_t new_mapped_end = (new_brk + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
-    uint64_t i = 0;
-    while (program->heap_mapped_end < new_mapped_end)
+    for (uint64_t i = 0; i < pages; i++)
     {
-        map_page_in(target_pml4, program->heap_mapped_end, 
-            getPhysicalAddress(malloc_ptr + i * PAGE_SIZE), 
-            PAGE_WRITE | PAGE_USER);
-        program->heap_mapped_end += PAGE_SIZE;
-        i++;
+        uint64_t phys = getPhysicalAddress(malloc_ptr + i * PAGE_SIZE); // driver's own space
+        map_page_in(target_pml4, base + i * PAGE_SIZE, phys, PAGE_WRITE | PAGE_USER);
     }
-    // if (increment < 0): shrink instead
 
-    program->heap_brk = new_brk;
-    return old_brk;
+    target->shared_next += pages * PAGE_SIZE;
+    return base;
 }
 
 void syscall_sub_sendmail(program_t* target, uint64_t size, uint8_t* data)
@@ -603,12 +605,16 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
         case SYS_SBRK:
             return syscall_sub_sbrk(a1);
         case SYS_MAPPROG:
-            return syscall_sub_sbrk_from_phys_in(a1, a2, (program_t*)a3);
+            return syscall_sub_share_memory(a1, a2, (program_t*)a3);
         case SYS_SEND:
             syscall_sub_sendmail((program_t*)a1, a2, (uint8_t*)a3);
             return 0;
         case SYS_RECV:
             return syscall_sub_readmail((uint8_t*)a1);
+        case SYS_GETFILE:
+            return (uint64_t)get_file(NULL, (char*)a1);
+        case SYS_FREAD:
+            return inode_read((inode_t*)a1, 0, a2, (void*)a3);
         default:
             return (uint64_t)-1;
     }

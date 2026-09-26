@@ -6,6 +6,28 @@
 char* mystr = "UPT Entry\n";
 char* mystr2 = "UPT Exit\n";
 
+typedef struct bmp_header {
+    uint16_t magic;
+    uint32_t size;
+    uint16_t reserved1;
+    uint16_t reserved2;
+    uint32_t offset;
+} __attribute__ ((packed)) bmp_header;
+
+typedef struct img_header {
+   unsigned int biSize;
+   int biWidth;
+   int biHeight;
+   unsigned short int biPlanes;
+   unsigned short int biBitCount;
+   unsigned int biCompression;
+   unsigned int biSizeImage;
+   int biXPelsPerMeter;
+   int biYPelPerMeter;
+   unsigned int biClrUsed;
+   unsigned int biClrImportant;  
+} __attribute__ ((packed)) img_header;
+
 __attribute__((section(".text.start")))
 void _start(char* args)
 {
@@ -50,8 +72,8 @@ void _start(char* args)
     graphics_interaction rq;
     rq.program = (uint64_t)get_process();
     rq.request = GRPHXRQ_CREATE_WINDOW;
-    rq.data.create_window.width = 80;
-    rq.data.create_window.height = 80;
+    rq.data.create_window.width = 150;
+    rq.data.create_window.height = 150;
     strcpy(rq.data.create_window.name, "UPT Window");
     msend(graphics, sizeof(rq), (uint8_t*)&rq);
 
@@ -66,12 +88,63 @@ void _start(char* args)
         handle.id = ((graphics_interaction*)mailbuffer)->data.window_created.winData.id;
         handle.vbuffer = ((graphics_interaction*)mailbuffer)->data.window_created.winData.vbuffer;
         handle.size = ((graphics_interaction*)mailbuffer)->data.window_created.winData.size;
-        fast_memset32(handle.vbuffer, 0xFFFF00FF, handle.size / 4);
+        handle.width = ((graphics_interaction*)mailbuffer)->data.window_created.winData.width;
+        handle.height = ((graphics_interaction*)mailbuffer)->data.window_created.winData.height;
+        fast_memset32(handle.vbuffer, 0xFF00F0FF, handle.size / 4);
+
+        uint64_t cat = fgetFile("/usr/Desktop/bunny.bmp");
+        void* buffer = malloc(70000);
+        bool_t r = fread(cat, 70000, buffer);
+
+        printf("read result: %d\n", r);
+
+        bmp_header* bmp = buffer;
+        img_header* img = (img_header*)((uint64_t)buffer + sizeof(bmp_header));
+
+        printf("FILE: %x, BUFFER: %x\n", cat, buffer);
+        printf("MAGIC: %x, OFFSET: %d, SIZE: %d\n", bmp->magic, bmp->offset, bmp->size);
+        printf("BPP: %d, COMP: %d\n", img->biBitCount, img->biCompression);
+        printf("DIMENSIONS: %dx%d\n", img->biWidth, img->biHeight);
+
+        uint8_t* pixels = (uint8_t*)buffer + bmp->offset;
+        uint32_t row_bytes = ((img->biWidth * 3 + 3) & ~3);   // pad to 32 bits
+
+        uint32_t dst_w = handle.width;
+        uint32_t dst_h = handle.height;
+
+        uint64_t x_ratio = ((uint64_t)img->biWidth  << 16) / dst_w;
+        uint64_t y_ratio = ((uint64_t)img->biHeight << 16) / dst_h;
+        
+        printf("Scaling %dx%d -> %dx%d\n", img->biWidth, img->biHeight, dst_w, dst_h);
+
+        printf("Reading data...\n");
+        for (uint32_t y = 0; y < dst_w; y++)
+        {
+            uint32_t src_y = (uint32_t)((y * y_ratio) >> 16);
+            if (src_y >= (uint32_t)img->biHeight)
+                src_y = img->biHeight - 1;
+
+            uint8_t* row = pixels + (uint64_t)(img->biHeight - 1 - src_y) * row_bytes;   // bottom-up
+            uint32_t* dst_row = handle.vbuffer + y * handle.width;
+
+            for (uint32_t x = 0; x < dst_h; x++)
+            {
+                uint32_t src_x = (uint32_t)((x * x_ratio) >> 16);
+                if (src_x >= (uint32_t)img->biWidth)
+                    src_x = img->biWidth - 1;
+
+                uint8_t B = row[src_x * 3 + 0];
+                uint8_t G = row[src_x * 3 + 1];
+                uint8_t R = row[src_x * 3 + 2];
+
+                dst_row[x] = (0xFFu << 24) | (R << 16) | (G << 8) | B;
+            }
+        }
 
         printf("Window creation successfull. Press 'c' to quit...\n");
 
         while (getchar() != 'c')
-            asm volatile ("hlt");
+            tdelay(20);
     }
 
     while (*mystr2)

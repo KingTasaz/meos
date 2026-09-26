@@ -43,6 +43,15 @@ typedef struct framebuffer_t {
 } framebuffer_t;
 framebuffer_t framebuffer = {0};
 
+typedef struct program_t_stripped {
+	char name[32];
+	uint64_t id;				// index in program master array
+	uint64_t rsp;				// user mode context
+	uint64_t priority;			// 0 = highest, 2 = lowest
+	bool_t alive;				// whether the program is still running
+	int exit_code;
+} program_t_stripped;
+
 
 #define window_name_maxlen 32
 uint64_t win_create_x = 100;
@@ -129,13 +138,13 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
         height = framebuffer.height;
 
     const uint64_t size = width * height * sizeof(uint32_t);
-    void* vbuffer = malloc(size);
+    void* vbuffer = valloc(size);
     if (!vbuffer)
         return false;
     fast_memset32(vbuffer, 0xFF00FFFF, size / 4);
 
     const int64_t winID = get_window_slot();
-    const void* pbuffer = share_program_memory(size, vbuffer, get_process());
+    const void* pbuffer = share_program_memory(size, vbuffer, (void*)owner);
 
     if (winID == -1)
         return false;
@@ -216,6 +225,12 @@ void draw_windows(void)
         if (!win->assigned)
             continue;
 
+        //if (!((program_t_stripped*)win->owner)->alive) {
+        //    win->assigned = false;
+        //    // TODO: Unalloc window
+        //    continue;
+        //}
+
         if (win->winy > framebuffer.height)
             win->winy = -win->height;
 
@@ -231,11 +246,13 @@ void draw_windows(void)
             uint64_t width = (win->winx + win->width > framebuffer.width) ? (framebuffer.width - win->winx) : win->width;
             width -= offset_left;
 
-            fast_memcpy32(
-                (uint32_t*)((uint8_t*)framebuffer.buffer + (win->winy + r) * framebuffer.pitch + (win->winx + offset_left) * 4),
-                (uint32_t*)((uint8_t*)win->realbuffer + r * win->width + offset_left * 4),
-                width
-            );
+            uint32_t* dst_row = (uint32_t*)((uint8_t*)framebuffer.buffer + (win->winy + r) * framebuffer.pitch);
+            uint32_t* dst = dst_row + win->winx + offset_left;
+
+            uint32_t* src_row = win->realbuffer + r * win->width;
+            uint32_t* src = src_row + offset_left;
+
+            fast_memcpy32(dst, src, width);
         }
     }
 }
@@ -267,9 +284,9 @@ void _start(char* args)
     upt_framebuffer();
 
     // Temporary Window Testing
-    window_t w;
-    create_window("Test", (uint64_t)get_process(), 300, 300, &w);
-    fast_memset32(w.vbuffer, 0xFF00FFFF, w.size / 4);
+    //window_t w;
+    //create_window("Test", (uint64_t)get_process(), 300, 300, &w);
+    //fast_memset32(w.vbuffer, 0xFF00FFFF, w.size / 4);
 
     while (1) {
         handle_mail();

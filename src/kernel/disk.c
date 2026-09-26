@@ -562,7 +562,7 @@ bool_t inode_read(inode_t* inode, uint64_t offset, uint64_t size, void* buffer)
     //printf("inode read: %d %d %d / %d", inode, offset, size, inode->size);
 
     if (offset + size > inode->size)
-        return 1;
+        size = inode->size - offset;
 
     uint64_t start_sector = offset / sectorByteCount;
     uint64_t first_sector_offset = offset % sectorByteCount;

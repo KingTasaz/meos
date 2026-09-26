@@ -27,6 +27,8 @@
 #define SYS_MAPPROG     9       // Map given physical page to external program table
 #define SYS_SEND        10      // send data to a program
 #define SYS_RECV        11      // receieve the oldest piece of mail
+#define SYS_GETFILE     12      // return inode_t* if file exists
+#define SYS_FREAD       13      // read N bytes from inode_t* into a buffer
 
 
 // Structs

@@ -28,7 +28,7 @@
 #        -> for sending, i assume each program will have a specific area for 'output' so it just passes size and target
 #        -> for receiving, can probably use args page as package array so recv might not even need to be a syscall?
 # [x] - give graphics.c a function to create a new framebuffer + switching between current buffer
-# [ ] - create Feline (the window manager) and give it a framebuffer from graphics.c
+# [x] - create Feline (the window manager) and give it a framebuffer from graphics.c
 #		 -> and switch to that framebuffer
 #		 -> programs can send a letter asking for a new window with width, height, and a physical pointer to its buffer
 #		 -> wm keeps track of x and y, and draws each window each frame
