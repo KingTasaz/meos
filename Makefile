@@ -112,9 +112,12 @@ all: build/os.img build/bin/meow.bin build/bin/upt.bin build/bin/feline.bin
 
 
 # --- Kernel ---
-KERNEL_CFLAGS := -ffreestanding -mno-red-zone -m64 -mcmodel=kernel \
-						-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv
-USER_CFLAGS := -ffreestanding -mno-red-zone -m64
+KERNEL_CFLAGS := -ffreestanding -mno-red-zone -m64 -mcmodel=kernel -O2 \
+						-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv \
+						-mno-sse -mno-sse2
+USER_CFLAGS := -ffreestanding -mno-red-zone -m64 \
+						-mno-sse -mno-sse2
+# disabling optimization registers until i enable them in bootloader
 
 KERNEL_C_SRCS := $(wildcard src/kernel/*.c)
 KERNEL_C_OBJS := $(patsubst src/kernel/%.c,build/%_c.o,$(KERNEL_C_SRCS))

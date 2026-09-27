@@ -189,6 +189,7 @@ void destroy_window(uint64_t winID)
 
 
 // MARK: Hit testing
+__attribute__((optimize("O2")))
 int64_t hit_test(int32_t x, int32_t y)
 {
     for (int64_t i = (int64_t)num_windows - 1; i >= 0; i--)
@@ -201,6 +202,7 @@ int64_t hit_test(int32_t x, int32_t y)
     return -1;
 }
 
+__attribute__((optimize("O2")))
 bool_t hit_titlebar(window_private* w, int32_t x, int32_t y)
 {
     int64_t top = w->winy - TITLEBAR_HEIGHT;
@@ -208,6 +210,7 @@ bool_t hit_titlebar(window_private* w, int32_t x, int32_t y)
            y >= top && y < w->winy;
 }
 
+__attribute__((optimize("O2")))
 bool_t hit_close_button(window_private* w, int32_t x, int32_t y)
 {
     int64_t btn_x = w->winx + (int64_t)w->width - CLOSE_BTN_SIZE;
@@ -218,6 +221,7 @@ bool_t hit_close_button(window_private* w, int32_t x, int32_t y)
 
 // MARK: Input processing
 // Called once per frame. Drives focus, drag, and per-window event delivery.
+__attribute__((optimize("O2")))
 void process_input(void)
 {
     mouse_state_t m;
@@ -361,6 +365,7 @@ void draw_mouse(void)
 
 
 // MARK: Mail
+__attribute__((optimize("O2")))
 void handle_mail(void)
 {
     uint64_t size = mrecv(mailbuffer);
@@ -420,6 +425,8 @@ void _start(char* args)
         handle_mail();
 
         process_input();
+
+        // TODO: Only redraw if something changed
 
         draw_windows();
 

@@ -16,9 +16,15 @@ static void mouse_wait(uint8_t type)
 {
     uint32_t timeout = 100000;
     if (type == 0) {
-        while (timeout--) if ((inb(MOUSE_STATUS) & MOUSE_BBIT) == 1) return;
+        while (timeout--) {
+            if ((inb(MOUSE_STATUS) & MOUSE_BBIT) == 1) return;
+            //else delay(1);
+        }
     } else {
-        while (timeout--) if (!((inb(MOUSE_STATUS) & MOUSE_ABIT))) return;
+        while (timeout--) {
+            if (!((inb(MOUSE_STATUS) & MOUSE_ABIT))) return;
+            //else delay(1);
+        }
     }
 }
 

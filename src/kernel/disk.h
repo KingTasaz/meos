@@ -109,6 +109,13 @@ extern uint16_t inw(uint16_t pin);
 extern uint8_t inb(uint16_t pin);
 
 
+static inline void insw(uint16_t port, void* addr, uint32_t count) {
+    asm volatile ("rep insw" : "+D"(addr), "+c"(count) : "d"(port) : "memory");
+}
+static inline void outsw(uint16_t port, void* addr, uint32_t count) {
+    asm volatile ("rep outsw" : "+S"(addr), "+c"(count) : "d"(port) : "memory");
+}
+
 
 // ELF Functionality
 typedef struct {

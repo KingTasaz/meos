@@ -166,8 +166,10 @@ bool_t read_disk(uint64_t sector, uint8_t sectors, void* buffer)
 
         uint16_t* _buffer = (uint16_t*)buffer + sector_i * sectorWordCount;
 
-        for (uint64_t w = 0; w < sectorWordCount; w++)
-            _buffer[w] = inw(ATA_DATA);
+        debug_putc('r');
+        insw(ATA_DATA, _buffer, sectorWordCount);
+        //for (uint64_t w = 0; w < sectorWordCount; w++)
+        //    _buffer[w] = inw(ATA_DATA);
     }
 
     return 0;
@@ -201,8 +203,10 @@ bool_t write_disk(uint64_t sector, uint8_t sectors, void* data)
 
         uint16_t* buffer = (uint16_t*)data + sector_i * sectorWordCount;
 
-        for (uint64_t w = 0; w < sectorWordCount; w++)
-            outw(buffer[w], ATA_DATA);
+        debug_putc('w');
+        outsw(ATA_DATA, buffer, sectorWordCount);
+        //for (uint64_t w = 0; w < sectorWordCount; w++)
+        //    outw(buffer[w], ATA_DATA);
     }
 
     outb(ATA_CMD_CACHE_FLUSH, ATA_COMMAND);
