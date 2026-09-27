@@ -1,37 +1,12 @@
 #include "../ulib.h"
 #include "stdio.h"
 
+#define TITLEBAR_HEIGHT 20
+#define TITLEBAR_COLOR_FOCUSED   0x3B6EA5
+#define TITLEBAR_COLOR_UNFOCUSED 0x5A5A5A
+#define BORDER_COLOR 0x202020
+#define CLOSE_BTN_SIZE 14
 
-/*
-        MEOS Window Manager Protocol
-
-From program-side:
-    - launch
-    - acquire graphics driver
-    - ask to create a window (pass in dimensions)
-    - recieve window handle (containing dimensions, ebuffer, and vbuffer)
-    - write graphics data to vbuffer
-    - get event inputs from ebuffer
-    - tell driver when to redraw window
-    - eventually, tell driver to close window
-
-
-From driver-side:
-    - when a program requests a window:
-        - validate dimensions
-        - allocate buffer
-        - create window handle
-
-    - window handles:
-        - contain info about windows like position, name, owner + whatever program window has
-
-    - every frame:
-        - if anything has changed, redraw buffer
-        - if a window's process is no longer alive, drop its window
-
-*/
-
-// MARK: Structs
 typedef struct framebuffer_t {
     uint64_t id;
     uint32_t* buffer;
@@ -44,39 +19,49 @@ typedef struct framebuffer_t {
 framebuffer_t framebuffer = {0};
 
 typedef struct program_t_stripped {
-	char name[32];
-	uint64_t id;				// index in program master array
-	uint64_t rsp;				// user mode context
-	uint64_t priority;			// 0 = highest, 2 = lowest
-	bool_t alive;				// whether the program is still running
-	int exit_code;
+    char name[32];
+    uint64_t id;
+    uint64_t rsp;
+    uint64_t priority;
+    bool_t alive;
+    int exit_code;
 } program_t_stripped;
-
 
 #define window_name_maxlen 32
 uint64_t win_create_x = 100;
 uint64_t win_create_y = 100;
 
 typedef struct window_private {
-    // Public Subsection (window_t):
-    uint64_t id;        // id so user program can access window
-    uint64_t width;     // window width
-    uint64_t height;    // window height
-    uint32_t* vbuffer;  // (width * height) pixels
-    uint64_t size;      // width * height
+    uint64_t id;
+    uint64_t width;      // content width (excludes decoration)
+    uint64_t height;      // content height
+    uint32_t* vbuffer;
+    uint64_t size;
 
-    // Private:
-    uint64_t owner;     // program_t owner handle
-    char name[32];      // window name
+    uint64_t owner;
+    char name[32];
     uint32_t* realbuffer;
-    uint64_t winx;      // window x position
-    uint64_t winy;      // window y position
-    bool_t assigned;    // window slot assigned
+    int64_t winx, winy;
+    bool_t assigned;
 } window_private;
+
 window_private windowSlots[16] = {0};
 const uint64_t maxWindows = 16;
 
-uint8_t mailbuffer[256];
+// window z-ordering
+int64_t zorder[16] = {0};
+uint64_t num_windows = 0;
+
+int64_t focused_window = -1;   // slot index, or -1
+
+// drag state
+bool_t dragging = false;
+int64_t drag_window = -1;
+int32_t drag_offset_x = 0, drag_offset_y = 0;
+
+uint64_t mx, my = 0;
+
+uint8_t mailbuffer[256] = {0};
 
 
 // MARK: Buffer Operations
@@ -84,7 +69,7 @@ __attribute__((optimize("O2")))
 void fill_rect(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint8_t r, uint8_t g, uint8_t b)
 {
     if (framebuffer.bpp != 32)
-        return;   // extend similarly for 24/16bpp if you still need them
+        return;
 
     uint32_t color = (0xFFu << 24) | (r << 16) | (g << 8) | b;
     uint32_t max_x = (x0 + w > framebuffer.width) ? framebuffer.width : x0 + w;
@@ -102,27 +87,34 @@ void flood_screen(uint8_t r, uint8_t g, uint8_t b)
     fill_rect(0, 0, framebuffer.width, framebuffer.height, r, g, b);
 }
 
-/*
-void draw_image(uint32_t x, uint32_t y, uint32_t* pixels, uint32_t img_w, uint32_t img_h)
+
+// MARK: Z-ordering
+void zorder_remove(int64_t slot)
 {
-    for (uint32_t row = 0; row < img_h; row++) {
-        uint32_t* dst = (uint32_t*)((uint8_t*)framebuffer.buffer + (y + row) * framebuffer.pitch) + x;
-        uint32_t* src = pixels + row * img_w;
-        fast_memcpy32(dst, src, img_w);
+    for (uint64_t i = 0; i < num_windows; i++) {
+        if (zorder[i] != slot)
+            continue;
+        for (uint64_t k = i; k < num_windows - 1; k++)
+            zorder[k] = zorder[k + 1];
+        num_windows--;
+        return;
     }
 }
-*/
+
+void zorder_raise(int64_t slot)
+{
+    zorder_remove(slot);
+    zorder[num_windows++] = slot;
+    focused_window = slot;
+}
+
 
 // MARK: Window Controls
 int64_t get_window_slot(void)
 {
     for (uint64_t i = 0; i < maxWindows; i++)
-    {
-        if (!windowSlots[i].assigned) {
+        if (!windowSlots[i].assigned)
             return i;
-        }
-    }
-
     return -1;
 }
 
@@ -133,9 +125,12 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
 
     if (width > framebuffer.width)
         width = framebuffer.width;
+    if (height > framebuffer.height - TITLEBAR_HEIGHT)
+        height = framebuffer.height - TITLEBAR_HEIGHT;
 
-    if (height > framebuffer.height)
-        height = framebuffer.height;
+    const int64_t winID = get_window_slot();
+    if (winID == -1)
+        return false;
 
     const uint64_t size = width * height * sizeof(uint32_t);
     void* vbuffer = valloc(size);
@@ -143,14 +138,11 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
         return false;
     fast_memset32(vbuffer, 0xFF00FFFF, size / 4);
 
-    const int64_t winID = get_window_slot();
     const void* pbuffer = share_program_memory(size, vbuffer, (void*)owner);
-
-    if (winID == -1)
+    if (!pbuffer)
         return false;
 
     window_private* const window = &windowSlots[winID];
-
     window->id = winID;
     window->realbuffer = vbuffer;
     window->width = width;
@@ -158,15 +150,15 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
     window->size = size;
     window->owner = owner;
     window->winx = win_create_x;
-    win_create_x += 300;
-    window->winy = win_create_y;
-    win_create_y += 50;
-    for (uint64_t i = 0; i < window_name_maxlen-1; i++) {
-        if (!name[i])
-            break;
+    win_create_x = (win_create_x + 300) % (framebuffer.width > 400 ? framebuffer.width - 300 : 100);
+    window->winy = win_create_y + TITLEBAR_HEIGHT;
+    win_create_y = (win_create_y + 50) % (framebuffer.height > 300 ? framebuffer.height - 300 : 100);
+
+    for (uint64_t i = 0; i < window_name_maxlen - 1; i++) {
+        if (!name[i]) break;
         window->name[i] = name[i];
     }
-    window->name[window_name_maxlen-1] = '0';
+    window->name[window_name_maxlen - 1] = '\0';
 
     handle->id = winID;
     handle->vbuffer = (uint32_t*)pbuffer;
@@ -175,9 +167,195 @@ bool_t create_window(char* name, uint64_t owner, uint64_t width, uint64_t height
     handle->size = size;
 
     window->assigned = true;
+    zorder_raise(winID);   // new windows come up focused on top
     return true;
 }
 
+void destroy_window(uint64_t winID)
+{
+    if (winID >= maxWindows || !windowSlots[winID].assigned)
+        return;
+
+    windowSlots[winID].assigned = false;
+    zorder_remove((int64_t)winID);
+    if (focused_window == (int64_t)winID)
+        focused_window = num_windows ? zorder[num_windows - 1] : -1;
+
+    // NOTE: this does not unmap the shared pages from the owner's address
+    // space or free the realbuffer.
+    // That requires another syscall because its handled in the kernel
+}
+
+
+// MARK: Hit testing
+int64_t hit_test(int32_t x, int32_t y)
+{
+    for (int64_t i = (int64_t)num_windows - 1; i >= 0; i--)
+    {
+        window_private* w = &windowSlots[zorder[i]];
+        int64_t top = w->winy - TITLEBAR_HEIGHT;
+        if (x >= w->winx && x < w->winx + (int64_t)w->width && y >= top && y < w->winy + (int64_t)w->height)
+            return zorder[i];
+    }
+    return -1;
+}
+
+bool_t hit_titlebar(window_private* w, int32_t x, int32_t y)
+{
+    int64_t top = w->winy - TITLEBAR_HEIGHT;
+    return x >= w->winx && x < w->winx + (int64_t)w->width &&
+           y >= top && y < w->winy;
+}
+
+bool_t hit_close_button(window_private* w, int32_t x, int32_t y)
+{
+    int64_t btn_x = w->winx + (int64_t)w->width - CLOSE_BTN_SIZE;
+    int64_t btn_y = w->winy - TITLEBAR_HEIGHT;
+    return x >= btn_x && x < btn_x + TITLEBAR_HEIGHT && y >= btn_y && y < btn_y + TITLEBAR_HEIGHT;
+}
+
+
+// MARK: Input processing
+// Called once per frame. Drives focus, drag, and per-window event delivery.
+void process_input(void)
+{
+    mouse_state_t m;
+    if (!get_mouse_state(&m))
+        return;
+
+    mx = m.x;
+    my = m.y;
+
+    if (m.left_pressed_edge)
+    {
+        int64_t hit = hit_test(m.x, m.y);
+        if (hit != -1)
+        {
+            window_private* w = &windowSlots[hit];
+
+            if (hit_close_button(w, m.x, m.y)) {
+                graphics_interaction notice;
+                notice.request = GRPHXRQ_WINDOW_DESTROY;
+                notice.data.destroy_window.window_id = hit;
+                msend(w->owner, sizeof(notice), (uint8_t*)&notice);
+                destroy_window(hit);
+                return;
+            }
+
+            zorder_raise(hit);
+
+            if (hit_titlebar(w, m.x, m.y)) {
+                dragging = true;
+                drag_window = hit;
+                drag_offset_x = (int32_t)(m.x - w->winx);
+                drag_offset_y = (int32_t)(m.y - (w->winy - TITLEBAR_HEIGHT));
+            }
+        }
+    }
+
+    if (m.left_edge)   // button released
+        dragging = false;
+
+    if (dragging && drag_window != -1)
+    {
+        window_private* w = &windowSlots[drag_window];
+        w->winx = m.x - drag_offset_x;
+        w->winy = (m.y - drag_offset_y) + TITLEBAR_HEIGHT;
+    }
+
+    // deliver events
+    if (focused_window != -1)
+    {
+        window_private* w = &windowSlots[focused_window];
+        bool_t inside = (m.x >= w->winx && m.x < w->winx + (int64_t)w->width &&
+                          m.y >= w->winy && m.y < w->winy + (int64_t)w->height);
+
+        graphics_interaction ev;
+        ev.request = GRPHXRS_INPUT_EVENT;
+        ev.data.window_event.window_id = focused_window;
+        ev.data.window_event.local_x = inside ? (int32_t)(m.x - w->winx) : -1;
+        ev.data.window_event.local_y = inside ? (int32_t)(m.y - w->winy) : -1;
+        ev.data.window_event.left = m.left;
+        ev.data.window_event.right = m.right;
+        ev.data.window_event.middle = m.middle;
+        ev.data.window_event.left_pressed_edge = m.left_pressed_edge;
+        ev.data.window_event.left_edge = m.left_edge;
+        msend(w->owner, sizeof(ev), (uint8_t*)&ev);
+    }
+}
+
+
+// MARK: Compositing
+void draw_titlebar(window_private* w, bool_t focused)
+{
+    uint32_t color = focused ? TITLEBAR_COLOR_FOCUSED : TITLEBAR_COLOR_UNFOCUSED;
+    int64_t x = w->winx, y = w->winy - TITLEBAR_HEIGHT;
+
+    if (x < 0 || y < 0)
+        return;
+
+    fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w->width, TITLEBAR_HEIGHT,
+        (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
+
+    // Close button: small red square in the titlebar's top-right corner
+    int64_t btn_x = x + (int64_t)w->width - CLOSE_BTN_SIZE;
+    fill_rect((uint32_t)btn_x, (uint32_t)y, CLOSE_BTN_SIZE, TITLEBAR_HEIGHT, 0xC0, 0x30, 0x30);
+
+    // NOTE: drawing text (window title) but im too lazy rn
+}
+
+void draw_windows(void)
+{
+    flood_screen(0x1E, 0x1E, 0x28);   // desktop background
+
+    for (uint64_t zi = 0; zi < num_windows; zi++)
+    {
+        window_private* win = &windowSlots[zorder[zi]];
+
+        if (!win->assigned)
+            continue;
+
+        //if (!((program_t_stripped*)win->owner)->alive) {
+        //    destroy_window(win->id);
+        //    continue;
+        //}
+
+        draw_titlebar(win, (int64_t)zorder[zi] == focused_window);
+
+        for (uint64_t r = 0; r < win->height; r++)
+        {
+            int64_t dst_y = win->winy + (int64_t)r;
+            if (dst_y < 0 || dst_y >= (int64_t)framebuffer.height)
+                continue;
+
+            int64_t left_clip  = win->winx < 0 ? -win->winx : 0;
+            int64_t right_edge = win->winx + (int64_t)win->width;
+            if (right_edge > (int64_t)framebuffer.width)
+                right_edge -= (right_edge - (int64_t)framebuffer.width);
+            if (right_edge <= win->winx + left_clip)
+                continue;
+
+            uint64_t width = (uint64_t)(right_edge - (win->winx + left_clip));
+
+            uint32_t* dst_row = (uint32_t*)((uint8_t*)framebuffer.buffer + dst_y * framebuffer.pitch);
+            uint32_t* dst = dst_row + win->winx + left_clip;
+
+            uint32_t* src_row = win->realbuffer + r * win->width;
+            uint32_t* src = src_row + left_clip;
+
+            fast_memcpy32(dst, src, width);
+        }
+    }
+}
+
+
+void draw_mouse(void)
+{
+    fill_rect(mx, my, 10, 10, 255, 255, 255);
+}
+
+
+// MARK: Mail
 void handle_mail(void)
 {
     uint64_t size = mrecv(mailbuffer);
@@ -187,117 +365,63 @@ void handle_mail(void)
     graphics_interaction* rq = (graphics_interaction*)mailbuffer;
     graphics_interaction response;
 
-
     switch (rq->request)
     {
         case GRPHXRQ_CREATE_WINDOW:
+        {
             window_t win;
             bool_t success = create_window(rq->data.create_window.name,
                 rq->program, rq->data.create_window.width, rq->data.create_window.height, &win);
             if (!success)
-            {
-                // send window fail
                 return;
-            }
+
             response.request = GRPHXRS_WINDOW_CREATED;
             response.program = rq->program;
-            response.data.window_created.winData.id = win.id;
-            response.data.window_created.winData.width = win.width;
-            response.data.window_created.winData.height = win.height;
-            response.data.window_created.winData.size = win.size;
-            response.data.window_created.winData.vbuffer = win.vbuffer;
-            msend(rq->program, sizeof(graphics_interaction), (uint8_t*)&response);
+            response.data.window_created.winData = win;
+            msend(rq->program, sizeof(response), (uint8_t*)&response);
             return;
+        }
 
         case GRPHXRQ_WINDOW_DESTROY:
+            destroy_window(rq->data.destroy_window.window_id);
             return;
     }
 }
 
-void draw_windows(void)
-{
-    flood_screen(0, 0, 0);
-
-    for (uint64_t i = 0; i < maxWindows; i++)
-    {
-        window_private* win = &windowSlots[i];
-
-        if (!win->assigned)
-            continue;
-
-        //if (!((program_t_stripped*)win->owner)->alive) {
-        //    win->assigned = false;
-        //    // TODO: Unalloc window
-        //    continue;
-        //}
-
-        if (win->winy > framebuffer.height)
-            win->winy = -win->height;
-
-        if (win->winx > framebuffer.width)
-            win->winx = win->winx;
-
-        for (uint64_t r = 0; r < windowSlots[i].height; r++)
-        {
-            if (win->winy + r >= framebuffer.height)
-                continue;
-
-            uint64_t offset_left = win->winx < 0 ? -win->winx : 0;
-            uint64_t width = (win->winx + win->width > framebuffer.width) ? (framebuffer.width - win->winx) : win->width;
-            width -= offset_left;
-
-            uint32_t* dst_row = (uint32_t*)((uint8_t*)framebuffer.buffer + (win->winy + r) * framebuffer.pitch);
-            uint32_t* dst = dst_row + win->winx + offset_left;
-
-            uint32_t* src_row = win->realbuffer + r * win->width;
-            uint32_t* src = src_row + offset_left;
-
-            fast_memcpy32(dst, src, width);
-        }
-    }
-}
 
 // MARK: Entrypoint
 __attribute__((section(".text.start")))
 void _start(char* args)
 {
-    framebuffer.id = create_framebuffer();
+    dprintln("FELINE ENTRYPOINT");
 
+    framebuffer.id = create_framebuffer();
     if (!framebuffer.id) {
         println("Unable to Allocate Framebuffer\n");
         exit(1);
     }
 
     framebuffer.buffer = (uint32_t*)map_framebuffer(framebuffer.id);
-
-    framebuffer.size = framebuffer_getA(framebuffer.id);
+    framebuffer.size  = framebuffer_getA(framebuffer.id);
     framebuffer.width = (uint16_t)framebuffer_getB(framebuffer.id);
     framebuffer.height = (uint16_t)framebuffer_getC(framebuffer.id);
     framebuffer.pitch = (uint32_t)framebuffer_getD(framebuffer.id);
-    framebuffer.bpp = (uint8_t)framebuffer_getE(framebuffer.id);
-
-    printf("FB: %d %x %d %dx%d p%d %dbpp\n",
-        framebuffer.id, framebuffer.buffer, framebuffer.size, framebuffer.width, framebuffer.height,
-        framebuffer.pitch, framebuffer.bpp);
+    framebuffer.bpp   = (uint8_t)framebuffer_getE(framebuffer.id);
 
     set_framebuffer(framebuffer.id);
     upt_framebuffer();
 
-    // Temporary Window Testing
-    //window_t w;
-    //create_window("Test", (uint64_t)get_process(), 300, 300, &w);
-    //fast_memset32(w.vbuffer, 0xFF00FFFF, w.size / 4);
-
     while (1) {
         handle_mail();
+
+        process_input();
+
         draw_windows();
+
+        draw_mouse();
+
         upt_framebuffer();
+
         tdelay(16);
-
-        //windowSlots[w.id].winx += 10;
-        //windowSlots[w.id].winy += 20;
     }
-
-    printf("Exit");
-    exit(0);
 }

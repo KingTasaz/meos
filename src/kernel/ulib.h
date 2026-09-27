@@ -14,11 +14,20 @@ static inline void putc(char c)
 {
     asm volatile ("int $0x80" :: "a"(SYS_PUTC), "D"((uint64_t)c));
 }
+static inline void dputc(char c)
+{
+    asm volatile ("int $0x80" :: "a"(SYS_DEBUG_PUTC), "D"((uint64_t)c));
+}
 
 static inline void println(char* s)
 {
     while (*s)
         putc(*s++);
+}
+static inline void dprintln(char* s)
+{
+    while (*s)
+        dputc(*s++);
 }
 
 static inline char getchar(void)
@@ -161,6 +170,21 @@ static inline bool_t fread(uint64_t inode, uint64_t size, void* buffer)
 }
 
 
+typedef struct {
+    int32_t x, y;           // absolute screen position
+    bool_t left, right, middle;
+    bool_t left_edge;       // lmb up event
+    bool_t left_pressed_edge; // lmb down event
+} mouse_state_t;
+
+static inline bool_t get_mouse_state(mouse_state_t* out)
+{
+    uint64_t r;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETMOUSE), "D"(out));
+    return (bool_t)r;
+}
+
+
 
 // MARK: Memory
 static inline void fast_memset32(uint32_t* dst, uint32_t value, uint64_t count)
@@ -263,7 +287,10 @@ typedef struct window_t {
 
 #define GRPHXRQ_CREATE_WINDOW       1       // request to create a window
 #define GRPHXRS_WINDOW_CREATED      2       // window is created
-#define GRPHXRQ_WINDOW_DESTROY      3       // destroy window
+#define GRPHXRQ_WINDOW_DESTROY      3       // destroy my window
+#define GRPHXRS_INPUT_EVENT         4       // window event (from driver)
+#define GRPHXRQ_WINDOW_RESIZE       5       // ask to resize window (unhandled)
+
 typedef struct graphics_interaction {
     uint64_t program;
     uint64_t request;
@@ -273,9 +300,22 @@ typedef struct graphics_interaction {
             uint64_t width;
             uint64_t height;
         } create_window;
+
         struct window_created {
             window_t winData;
         } window_created;
+
+        struct destroy_window {
+            uint64_t window_id;
+        } destroy_window;
+
+        struct window_event {
+            uint64_t window_id;
+            int32_t local_x, local_y;   // window-relative mouse position
+            bool_t left, middle, right;
+            bool_t left_edge, left_pressed_edge;
+            char key;
+        } window_event;
     } data;
 } graphics_interaction;
 

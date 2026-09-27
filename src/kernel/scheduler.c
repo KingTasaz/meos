@@ -8,6 +8,7 @@
 #include "terminal.h"
 #include "disk.h"
 #include "graphics.h"
+#include "mouse.h"
 
 #define TASK_STACK_SIZE PAGE_SIZE
 #define TASK_STACK_BASE 0xFFFFFFFF90000000ULL
@@ -394,6 +395,9 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     // restore current paging
     asm volatile ("mov %0, %%cr3" :: "r"(old_cr3) : "memory");
 
+    dprintf("loading %s: file size %d, mapped pages %d (%d bytes)\n",
+            name, file->size, pages, pages * PAGE_SIZE);
+
     asm volatile ("sti");
 
     return program; 
@@ -566,6 +570,9 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
         case SYS_PUTC:
             oputc((char)a1);
             return 0;
+        case SYS_DEBUG_PUTC:
+            debug_putc((char)a1);
+            return 0;
         case SYS_GETCHAR:
             return (uint64_t)getchar();
         case SYS_EXIT:
@@ -615,6 +622,20 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             return (uint64_t)get_file(NULL, (char*)a1);
         case SYS_FREAD:
             return inode_read((inode_t*)a1, 0, a2, (void*)a3);
+        case SYS_GETMOUSE: {
+            mouse_state_t m = get_mouse_state();   // your existing kernel-side function
+
+            mouse_state_t info;
+            info.x = m.x;
+            info.y = m.y;
+            info.left = m.left;
+            info.right = m.right;
+            info.middle = m.middle;
+            info.left_pressed_edge = m.left_pressed_edge;
+            info.left_edge = m.left_edge;
+
+            return copy_to_user((void*)a1, &info, sizeof(info));
+        }
         default:
             return (uint64_t)-1;
     }

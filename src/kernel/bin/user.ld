@@ -3,7 +3,10 @@ SECTIONS
 {
     . = 0x00400000;   /* user code is mapped here */
     .text : { *(.text.start) *(.text*) }
-    .data : { *(.data*) }
+    .data : {
+        *(.data*)
+        *(.bss*)
+        *(COMMON)
+    }
     .rodata : { *(.rodata*) }
-    .bss : { *(.bss*) }
 }

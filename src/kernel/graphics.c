@@ -190,7 +190,6 @@ void set_current_screen(uint64_t num)
         return;
 
     debug_putc('S');
-    debug_putc(' ');
     debug_hex(num);
     debug_putc('\n');
 

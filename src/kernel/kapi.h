@@ -29,6 +29,8 @@
 #define SYS_RECV        11      // receieve the oldest piece of mail
 #define SYS_GETFILE     12      // return inode_t* if file exists
 #define SYS_FREAD       13      // read N bytes from inode_t* into a buffer
+#define SYS_GETMOUSE    14      // get current mouse data
+#define SYS_DEBUG_PUTC  15
 
 
 // Structs

@@ -76,6 +76,28 @@ void print_num(int num)
     if (numOutputIsColoured)
         tset_text_colour(col_white);
 }
+void dprint_num(int num)
+{
+    int rem;
+
+    char buffer[10];
+    int count = 0;
+
+    if (num < 0) {
+        debug_putc('-');
+        num = num * -1;
+    }
+
+    do {
+        rem = num % 10;
+        num = num / 10;
+        buffer[count++] = numbers[rem];
+    } while (num && count < 10);
+
+    while (--count >= 0)
+        debug_putc(buffer[count]);
+}
+
 
 char hexdigits[] = "0123456789ABCDEF";
 void print_hex(uint64_t hex)
@@ -103,11 +125,35 @@ void print_hex(uint64_t hex)
     if (hexOutputIsColoured)
         tset_text_colour(col_white);
 }
+void dprint_hex(uint64_t hex)
+{
+    uint64_t rem;
+
+    char buffer[16];
+    int count = 0;
+
+    debug_putc('0');
+    debug_putc('x');
+
+    do {
+        rem = hex % 16;
+        hex = hex / 16;
+        buffer[count++] = hexdigits[rem];
+    } while (hex && count < 16);
+
+    while (--count >= 0)
+        debug_putc(buffer[count]);
+}
 
 void println(const char* string)
 {
     for (const char* p = string; *p; p++)
         tputc(*p);
+}
+void dprintln(const char* string)
+{
+    for (const char* p = string; *p; p++)
+        debug_putc(*p);
 }
 
 
@@ -147,6 +193,48 @@ void printf(const char* __restrict__ format, ...)
 
             case '%':
                 tputc('%');
+                break;
+        }
+    }
+
+    __builtin_va_end(args);
+}
+void dprintf(const char* __restrict__ format, ...)
+{
+    __builtin_va_list args;
+    __builtin_va_start(args, format);
+
+    for (const char* p = format; *p; p++)
+    {
+        if (*p != '%') {
+            debug_putc(*p);
+            continue;
+        }
+
+        p++;
+
+        if (!*p)
+            break;
+
+        switch (*p) {
+            case 'd':   // int
+                dprint_num(__builtin_va_arg(args, int));
+                break;
+
+            case 'x':   // hex
+                dprint_hex(__builtin_va_arg(args, uint64_t));
+                break;
+
+            case 'c':   // char
+                debug_putc((char)__builtin_va_arg(args, int));
+                break;
+
+            case 's':   // string
+                dprintln(__builtin_va_arg(args, char* ));
+                break;
+
+            case '%':
+                debug_putc('%');
                 break;
         }
     }

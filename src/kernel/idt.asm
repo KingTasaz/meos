@@ -153,6 +153,10 @@ init_idt:
     mov rsi, keyboard_handler
     call set_idt_entry
 
+    mov rdi, 44
+    mov rsi, mouse_handler
+    call set_idt_entry
+
 
     ; -- Syscalls --
     mov rdi, 0x80
@@ -454,6 +458,42 @@ keyboard_handler:
     call keyboard_IRQ_handler
 
     mov al, 0x20
+    out 0x20, al
+
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    iretq
+
+
+extern mouse_irq_handler
+mouse_handler:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+
+    in al, 0x60
+    mov dil, al
+    call mouse_irq_handler
+
+    mov al, 0x20
+    out 0xA0, al
     out 0x20, al
 
     pop r11

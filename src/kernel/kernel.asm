@@ -89,6 +89,10 @@ Kernel_entrypoint:
     in  al, 0x21       ; master PIC data port
     and al, 0xFC       ; clear bit 0 and 1
     out 0x21, al
+
+    in al, 0xA1
+    and al, 0xEF
+    out 0xA1, al
     sti
 
     ; Configure PIT
