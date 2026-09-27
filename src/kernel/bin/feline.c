@@ -5,7 +5,7 @@
 #define TITLEBAR_COLOR_FOCUSED   0x3B6EA5
 #define TITLEBAR_COLOR_UNFOCUSED 0x5A5A5A
 #define BORDER_COLOR 0x202020
-#define CLOSE_BTN_SIZE 14
+#define CLOSE_BTN_SIZE 20
 
 typedef struct framebuffer_t {
     uint64_t id;
@@ -59,7 +59,7 @@ bool_t dragging = false;
 int64_t drag_window = -1;
 int32_t drag_offset_x = 0, drag_offset_y = 0;
 
-uint64_t mx, my = 0;
+int32_t mx, my = 0;
 
 uint8_t mailbuffer[256] = {0};
 
@@ -110,6 +110,7 @@ void zorder_raise(int64_t slot)
 
 
 // MARK: Window Controls
+__attribute__((optimize("O2")))
 int64_t get_window_slot(void)
 {
     for (uint64_t i = 0; i < maxWindows; i++)
@@ -286,6 +287,7 @@ void process_input(void)
 
 
 // MARK: Compositing
+__attribute__((optimize("O2")))
 void draw_titlebar(window_private* w, bool_t focused)
 {
     uint32_t color = focused ? TITLEBAR_COLOR_FOCUSED : TITLEBAR_COLOR_UNFOCUSED;
@@ -304,6 +306,8 @@ void draw_titlebar(window_private* w, bool_t focused)
     // NOTE: drawing text (window title) but im too lazy rn
 }
 
+
+__attribute__((optimize("O2")))
 void draw_windows(void)
 {
     flood_screen(0x1E, 0x1E, 0x28);   // desktop background
@@ -349,6 +353,7 @@ void draw_windows(void)
 }
 
 
+__attribute__((optimize("O2")))
 void draw_mouse(void)
 {
     fill_rect(mx, my, 10, 10, 255, 255, 255);

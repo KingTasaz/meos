@@ -7,6 +7,7 @@
 #include "embedded.h"
 #include "terminal.h"
 #include "graphics.h"
+#include "mouse.h"
 
 // MARK: Data
 uint64_t KERNEL_virtualBase;
@@ -783,6 +784,8 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     draw_screen_framebuffer();
 
     // Start Drivers
+    mouse_init(graphics_info->width, graphics_info->height);
+
     inode_t* graphics_file = get_file(NULL, "drv/feline.msd");
     register_driver("graphics", graphics_file, CAP_FRAMEBUFFER);
 

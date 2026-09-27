@@ -25,9 +25,9 @@ static void mouse_wait(uint8_t type)
 static void mouse_write(uint8_t data)
 {
     mouse_wait(1);
-    outb(MOUSE_STATUS, 0xD4);
+    outb(0xD4, MOUSE_STATUS);
     mouse_wait(1);
-    outb(MOUSE_PORT, data);
+    outb(data, MOUSE_PORT);
 }
 
 static uint8_t mouse_read(void)
@@ -45,17 +45,17 @@ void mouse_init(uint32_t screen_w, uint32_t screen_h)
 
     // Enable auxiliary device (the mouse)
     mouse_wait(1);
-    outb(MOUSE_STATUS, 0xA8);
+    outb(0xA8, MOUSE_STATUS);
 
     // Enable IRQ12 in controller
     mouse_wait(1);
-    outb(MOUSE_STATUS, 0x20);
+    outb(0x20, MOUSE_STATUS);
     mouse_wait(0);
     uint8_t status = inb(MOUSE_PORT) | 2;
     mouse_wait(1);
-    outb(MOUSE_STATUS, 0x60);
+    outb(0x60, MOUSE_STATUS);
     mouse_wait(1);
-    outb(MOUSE_PORT, status);
+    outb(status, MOUSE_PORT);
 
     // Use default settings
     mouse_write(0xF6);
@@ -63,14 +63,17 @@ void mouse_init(uint32_t screen_w, uint32_t screen_h)
 
     // Enable packet streaming
     mouse_write(0xF4);
-    mouse_read();
+    uint8_t ack = mouse_read();
+    dprintf("mouse enable ack: %x\n", ack);   // expect 0xFA
 
     mouse_cycle = 0;
 }
 
-void mouse_irq_handler(void)
+void mouse_irq_handler(byte data)
 {
-    uint8_t data = inb(MOUSE_PORT);
+    //if (!(inb(MOUSE_STATUS) & 0x20))
+    //    return;
+    // TODO: see if moving this to before getting first byte (in idt) fixes garbage issue 
 
     switch (mouse_cycle)
     {
@@ -113,6 +116,8 @@ void mouse_irq_handler(void)
             }
             break;
     }
+
+    //dprintf("MOUSE: %d, %d, %d\n", state.x, state.y, state.left);
 }
 
 mouse_state_t get_mouse_state(void)

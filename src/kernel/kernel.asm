@@ -87,7 +87,7 @@ Kernel_entrypoint:
 
     ; enable IRQs and interrupts
     in  al, 0x21       ; master PIC data port
-    and al, 0xFC       ; clear bit 0 and 1
+    and al, 0xF8       ; clear bit 0 and 1
     out 0x21, al
 
     in al, 0xA1
