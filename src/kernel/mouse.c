@@ -12,20 +12,22 @@ static int8_t mouse_bytes[3];
 static mouse_state_t state = {0};
 static uint32_t bound_w, bound_h;
 
-static void mouse_wait(uint8_t type)
+static uint32_t mouse_wait(uint8_t type)
 {
-    uint32_t timeout = 100000;
+    uint32_t timeout = 100;
+    uint32_t start = timeout;
+
     if (type == 0) {
-        while (timeout--) {
-            if ((inb(MOUSE_STATUS) & MOUSE_BBIT) == 1) return;
-            //else delay(1);
-        }
+        while (timeout--)
+            if ((inb(MOUSE_STATUS) & MOUSE_BBIT) == 1)
+                return start - timeout;
     } else {
-        while (timeout--) {
-            if (!((inb(MOUSE_STATUS) & MOUSE_ABIT))) return;
-            //else delay(1);
-        }
+        while (timeout--)
+            if (!((inb(MOUSE_STATUS) & MOUSE_ABIT)))
+                return start - timeout;
     }
+
+    return 0;   // 0 = timed out
 }
 
 static void mouse_write(uint8_t data)
@@ -50,17 +52,17 @@ void mouse_init(uint32_t screen_w, uint32_t screen_h)
     state.y = screen_h / 2;
 
     // Enable auxiliary device (the mouse)
-    mouse_wait(1);
+    dprintf("mouse wait #1: %d\n", mouse_wait(1));
     outb(0xA8, MOUSE_STATUS);
 
     // Enable IRQ12 in controller
-    mouse_wait(1);
+    dprintf("mouse wait #2: %d\n", mouse_wait(1));
     outb(0x20, MOUSE_STATUS);
-    mouse_wait(0);
+    dprintf("mouse wait #3: %d\n", mouse_wait(0));
     uint8_t status = inb(MOUSE_PORT) | 2;
-    mouse_wait(1);
+    dprintf("mouse wait #4: %d\n", mouse_wait(1));
     outb(0x60, MOUSE_STATUS);
-    mouse_wait(1);
+    dprintf("mouse wait #5: %d\n", mouse_wait(1));
     outb(status, MOUSE_PORT);
 
     // Use default settings

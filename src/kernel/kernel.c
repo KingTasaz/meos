@@ -760,10 +760,13 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
 
     //halt();
     printf("\nKernel Boot Completed\n");
-    
+    debug_putc('{');
+
     scheduler_init();
+    debug_putc('{');
 
     inode_t* upt = get_file(NULL, "/bin/upt");
+    debug_putc('{');
 
     debug_putc('R');
 
@@ -781,10 +784,15 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     debug_hex(pac.reserved);
 
     tputc('a');
+    debug_putc('{');
+    
     draw_screen_framebuffer();
+    debug_putc('{');
 
     // Start Drivers
+    debug_print("starting mouse");
     mouse_init(graphics_info->width, graphics_info->height);
+    debug_putc('{');
 
     inode_t* graphics_file = get_file(NULL, "drv/feline.msd");
     register_driver("graphics", graphics_file, CAP_FRAMEBUFFER);

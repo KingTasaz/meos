@@ -46,6 +46,7 @@
 #	Optimizations:
 #								check all the TODOs
 #								gpu acceleration (virtio-gpu)
+#								switch disk reading mode
 #
 #
 #	Next Major Goals:	
