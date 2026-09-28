@@ -871,7 +871,7 @@ void register_driver(char* name, inode_t* executable, uint64_t extra_capabilitie
 
         strncpy(driverTable[i].name, name, 31);
         driverTable[i].program = create_program_with_capabilities(
-            executable, name, CAP_DRIVER | extra_capabilities);
+            executable, name, CAP_DRIVER | extra_capabilities, 1);
 
         break;
     }

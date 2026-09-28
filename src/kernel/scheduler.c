@@ -41,15 +41,15 @@ uint64_t kpml4;
 
 static program_t* pick_next_program(void)
 {
-    program_t* next = 0;
-    while (!next) {
+    for (uint64_t n = 0; n < masterCount * 2; n++) {
         currentPriority = (currentPriority + 1) % PriorityLevelCount;
-        if (!pCount[currentPriority])
-            continue;
+        if (!pCount[currentPriority]) continue;
         pIndex[currentPriority] = (pIndex[currentPriority] + 1) % pCount[currentPriority];
-        next = pArray[currentPriority][pIndex[currentPriority]];
+        program_t* p = pArray[currentPriority][pIndex[currentPriority]];
+        if (p->id != 0 && p->wake_tick <= ticks)
+            return p;
     }
-    return next;
+    return &masterArray[0];   // idle: kernel
 }
 
 uint64_t tick(interrupt_frame_t* frame)
@@ -298,10 +298,10 @@ void kill_process(program_t* target)
 
 program_t* create_program(inode_t* file, char* name)
 {
-    return create_program_with_capabilities(file, name, 0);
+    return create_program_with_capabilities(file, name, 0, 2);
 }
 
-program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities)
+program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities, uint64_t priority)
 {
     char kname[32];
     strncpy(kname, name, 32);
@@ -401,7 +401,7 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     program->shared_next = USER_SHARED_ADDR;
 
     // insert into priority level (start program)
-    bool_t slotted = setNewProgramPriority(program, 2);
+    bool_t slotted = setNewProgramPriority(program, priority);
 
     // restore current paging
     asm volatile ("mov %0, %%cr3" :: "r"(old_cr3) : "memory");
@@ -612,7 +612,9 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             do_process_exit((int)a1);   // see below — this one doesn't return normally
             return 0;                   // unreachable
         case SYS_DELAY:
-            delay(a1);
+            currentProgram->wake_tick = ticks + (a1 * TIMER_HZ + 999) / 1000;
+            while (ticks < currentProgram->wake_tick)
+                hlt;
             return 0;
         case SYS_GRAPHICS:
             return syscall_sub_framebuffer(a1, a2, a3);

@@ -7,7 +7,7 @@
 extern bool_t scheduling_enabled;
 
 // MARK: Timings
-#define TIMER_HZ 100
+#define TIMER_HZ 500
 
 typedef struct {
     uint64_t r15;
@@ -122,6 +122,7 @@ typedef struct program_t {
 	kernel_context_t return_context;
 	uint64_t cr3;				// pml4 mapping
 	uint64_t capabilities;
+	uint64_t wake_tick;
 
 	uint64_t page_count;
 	uint64_t user_stack;
@@ -140,7 +141,7 @@ void scheduler_init(void);
 
 // Creates a new task to be added to scheduling
 program_t* create_program(inode_t* file, char* name);
-program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities);
+program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities, uint64_t priority);
 
 void kill_process(program_t* target);
 

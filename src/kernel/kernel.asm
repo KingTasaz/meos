@@ -98,7 +98,7 @@ Kernel_entrypoint:
     ; Configure PIT
     mov al, 0x36
     out 0x43, al
-    mov ax, 11932   ; 10 ms interval
+    mov ax, 2386   ; 1,193,182hz / n = x ms interval (1193 = 1ms, 2386 = 2ms, 11932 = 10ms)
     out 0x40, al
     mov al, ah
     out 0x40, al

@@ -77,7 +77,7 @@ int32_t drag_offset_x = 0, drag_offset_y = 0;
 int32_t mx, my = 0;
 
 volatile uint64_t previousClickTicks = 0;
-const uint64_t doubleclickCutoff = 50;
+const uint64_t doubleclickCutoff = 250;
 
 uint8_t mailbuffer[256] = {0};
 
