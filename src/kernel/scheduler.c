@@ -303,25 +303,36 @@ program_t* create_program(inode_t* file, char* name)
 
 program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t capabilities)
 {
+    char kname[32];
+    strncpy(kname, name, 32);
+    kname[31] = '\0';
 
+    dprintf("Creating new program: %s from %x\n", kname, file);
     // Ensure executable
     if (!inode_getFlags(file, INODE_FLAG_EXECUTABLE))
         return NULL;
+
+    debug_putc('1');
 
     // Get program handle
     program_t* program = getNextArraySlot();
     if (!program)
         return NULL;
 
+    debug_putc('2');
+
     uint64_t id = program->id;
     memset((char*)program, 0, sizeof(program_t));
     program->id = id;
 
+    debug_putc('3');
 
     // create program space
     asm volatile ("cli");
 
     uint64_t new_cr3 = create_address_space();
+
+    debug_putc('4');
 
     uint64_t old_cr3;
     asm volatile ("mov %%cr3, %0" : "=r"(old_cr3));
@@ -373,7 +384,7 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
 
 
     // set up program
-    strncpy(program->name, name, 31);
+    strncpy(program->name, kname, 31);
     program->rsp = kframe_addr;
     program->kernel_stack = kstack;
     program->kernel_stack_top = kstack_top;
@@ -396,7 +407,7 @@ program_t* create_program_with_capabilities(inode_t* file, char* name, uint64_t 
     asm volatile ("mov %0, %%cr3" :: "r"(old_cr3) : "memory");
 
     dprintf("loading %s: file size %d, mapped pages %d (%d bytes)\n",
-            name, file->size, pages, pages * PAGE_SIZE);
+            kname, file->size, pages, pages * PAGE_SIZE);
 
     asm volatile ("sti");
 
@@ -515,48 +526,70 @@ uint64_t syscall_sub_share_memory(uint64_t size, uint64_t malloc_ptr, program_t*
     return base;
 }
 
+static void mail_put(program_mailbox* m, const uint8_t* src, uint64_t n)
+{
+    for (uint64_t i = 0; i < n; i++) {
+        m->mail[m->mailEnd] = src[i];
+        m->mailEnd = (m->mailEnd + 1) % sizeof(m->mail);
+    }
+    m->mailBytes += n;
+}
+
+static void mail_get(program_mailbox* m, uint8_t* dst, uint64_t n)
+{
+    for (uint64_t i = 0; i < n; i++) {
+        dst[i] = m->mail[m->mailRead];
+        m->mailRead = (m->mailRead + 1) % sizeof(m->mail);
+    }
+    m->mailBytes -= n;
+}
+
 void syscall_sub_sendmail(program_t* target, uint64_t size, uint8_t* data)
 {
+    if (!size || size > MAIL_SIZE)
+        return;
+
+    asm volatile ("cli");
     program_mailbox* dm = target->mailbox;
+    uint64_t total = size + sizeof(uint64_t);
 
-    const uint64_t headsize = sizeof(uint64_t);
-
-    if ((dm->mailEnd < dm->mailRead) && ((dm->mailEnd + size + headsize) % sizeof(dm->mail) > dm->mailRead))
-        return;
-
-    if ((dm->mailEnd + size + headsize > sizeof(dm->mail)) && ((dm->mailEnd + size + headsize) % sizeof(dm->mail) > dm->mailRead))
-        return;
-
-    *(uint64_t*)(dm->mail + dm->mailEnd) = size;
-    dm->mailEnd += sizeof(uint64_t);
-
-    for (uint64_t i = 0; i < size; i++)
-    {
-        dm->mail[dm->mailEnd++] = data[i];
-        dm->mailEnd %= sizeof(dm->mail);
+    if (total <= sizeof(dm->mail) - dm->mailBytes) {   // else: drop
+        mail_put(dm, (uint8_t*)&size, sizeof(uint64_t));
+        mail_put(dm, data, size);
+        dm->inboxCount++;
     }
-
-    dm->inboxCount++;
+    asm volatile ("sti");
 }
 
 uint64_t syscall_sub_readmail(uint8_t* buffer)
 {
+    asm volatile ("cli");
     program_mailbox* cm = currentProgram->mailbox;
+    uint64_t size = 0;
 
-    if (!cm->inboxCount)
+    if (cm->inboxCount) {
+        mail_get(cm, (uint8_t*)&size, sizeof(uint64_t));
+        mail_get(cm, buffer, size);
+        cm->inboxCount--;
+    }
+    asm volatile ("sti");
+    return size;
+}
+
+
+uint64_t syscall_sub_fileinspect(uint64_t mode, inode_t* inode, uint64_t index, char* namebuffer)
+{
+    if (!inode)
         return 0;
 
-    uint64_t size = *(uint64_t*)(cm->mail + cm->mailRead);
-    cm->mailRead += sizeof(uint64_t);
-
-    for (uint64_t i = 0; i < size; i++)
-    {
-        buffer[i] = cm->mail[cm->mailRead++];
-        cm->mailRead %= sizeof(cm->mail);
+    switch (mode) {
+        case SYS_FILEINSPCT_ISFOLDER:
+            return inode_getFlags(inode, INODE_FLAG_FOLDER);
+        case SYS_FILEINSPCT_CHILDREN:
+            return inode_getFlags(inode, INODE_FLAG_FOLDER) ? inode->modified : 0;
+        case SYS_FILEINSPCT_CINDEX:
+            return (uint64_t)get_file_from_index(inode, index, namebuffer);
     }
-
-    cm->inboxCount--;
-    return size;
 }
 
 
@@ -636,6 +669,22 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
 
             return copy_to_user((void*)a1, &info, sizeof(info));
         }
+        case SYS_CHECKALIVE:
+            return ((program_t*)(a1))->alive;
+        case SYS_GETTICKS:
+            return getticks();
+        case SYS_FILEINSPCT:
+            return syscall_sub_fileinspect(a1, (inode_t*)a2, 0, 0);
+        case SYS_FOLDERINDEX:
+            return syscall_sub_fileinspect(SYS_FILEINSPCT_CINDEX, (inode_t*)a1, a2, (char*)a3);
+        case SYS_SPAWN:
+            switch (a1) {
+                case SYS_SPAWN_ABSOLUTE:
+                    inode_t* inode = get_file(NULL, (char*)a2);
+                    if (inode)
+                        create_program(inode, (char*)a2);
+            }
+            return 0;
         default:
             return (uint64_t)-1;
     }

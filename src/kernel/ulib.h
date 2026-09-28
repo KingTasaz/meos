@@ -169,6 +169,38 @@ static inline bool_t fread(uint64_t inode, uint64_t size, void* buffer)
     return (bool_t)r;
 }
 
+static inline bool_t checkalive(uint64_t process)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_CHECKALIVE), "D"(process));
+    return (bool_t)r;
+}
+
+static inline uint64_t getticks(void)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETTICKS));
+    return r;
+}
+
+static inline uint64_t fileinfo(uint64_t inode, uint64_t mode)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_FILEINSPCT), "D"(mode), "S"(inode));
+    return r;
+}
+static inline uint64_t folderindex(uint64_t inode, uint64_t index, char* namebuffer)
+{
+    uint64_t r = 0;
+    asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_FOLDERINDEX), "D"(inode), "S"(index), "d"(namebuffer));
+    return r;
+}
+
+static inline void spawnA(char* absolute_path)
+{
+    asm volatile ("int $0x80" :: "a"(SYS_SPAWN), "D"(SYS_SPAWN_ABSOLUTE), "S"(absolute_path));
+}
+
 
 typedef struct {
     int32_t x, y;           // absolute screen position

@@ -100,12 +100,14 @@ typedef struct {
 extern uint64_t save_context(kernel_context_t* ctx);
 extern void restore_context(kernel_context_t* ctx, uint64_t retval);
 
+#define MAIL_SIZE 256
 
 typedef struct program_mailbox {
 	uint64_t mailStart;			// Mail protocol:
 	uint64_t mailEnd;			// The kernel will handle sending mail to programs on request
 	uint64_t mailRead;			// programs are responsible for periodically checking their mail.
-	uint8_t mail[256];			// Otherwise, a full mailbox cannot recieve more mail and calls
+	uint8_t mailBytes;			// amount of mail in the box teehee
+	uint8_t mail[MAIL_SIZE];	// Otherwise, a full mailbox cannot recieve more mail and calls
 	uint64_t inboxCount;		// will be dropped.
 } program_mailbox;
 

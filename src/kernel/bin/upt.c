@@ -141,10 +141,29 @@ void _start(char* args)
             }
         }
 
-        printf("Window creation successfull. Press 'c' to quit...\n");
+        printf("Window creation successfull.\n");
 
-        while (getchar() != 'c')
-            tdelay(20);
+        size = 0;
+        while (!size) {
+            tdelay(10);
+            size = mrecv(mailbuffer);
+
+            if (size != sizeof(graphics_interaction)) {
+                size = 0;
+                continue;
+            }
+
+            if (((graphics_interaction*)mailbuffer)->request != GRPHXRQ_WINDOW_DESTROY) {
+                size = 0;
+                continue;
+            }
+
+            if (((graphics_interaction*)mailbuffer)->request == GRPHXRQ_WINDOW_DESTROY) {
+                rq.request = GRPHXRQ_WINDOW_DESTROY;
+                rq.data.destroy_window.window_id = ((graphics_interaction*)mailbuffer)->data.destroy_window.window_id;
+                msend(graphics, sizeof(graphics_interaction), (uint8_t*)&rq);
+            } else { size = 0; }
+        }
     }
 
     while (*mystr2)

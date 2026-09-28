@@ -48,6 +48,21 @@ typedef struct window_private {
 window_private windowSlots[16] = {0};
 const uint64_t maxWindows = 16;
 
+#define ICON_SIZE 32
+
+typedef struct desktop_item {
+    char label[32];
+    char path[64];
+    int32_t x, y;
+    uint32_t pixels[ICON_SIZE * ICON_SIZE];   // 32x32x32 bitmap
+    bool_t selected;
+} desktop_item;
+
+desktop_item Desktop[32] = {0};
+uint64_t desktopItems = 0;
+const uint64_t desktop_item_padX = 16;
+const uint64_t desktop_item_padY = 24;
+
 // window z-ordering
 int64_t zorder[16] = {0};
 uint64_t num_windows = 0;
@@ -60,6 +75,9 @@ int64_t drag_window = -1;
 int32_t drag_offset_x = 0, drag_offset_y = 0;
 
 int32_t mx, my = 0;
+
+volatile uint64_t previousClickTicks = 0;
+const uint64_t doubleclickCutoff = 50;
 
 uint8_t mailbuffer[256] = {0};
 
@@ -85,6 +103,49 @@ __attribute__((optimize("O2")))
 void flood_screen(uint8_t r, uint8_t g, uint8_t b)
 {
     fill_rect(0, 0, framebuffer.width, framebuffer.height, r, g, b);
+}
+
+
+// MARK: Destkop
+void load_desktop_files(void)
+{
+    desktopItems = 0;
+
+    uint64_t desktop = fgetFile("/usr/Desktop");
+    uint64_t numitems = fileinfo(desktop, SYS_FILEINSPCT_CHILDREN);
+
+    for (uint64_t i = 0; i < numitems; i++)
+    {
+        char name[32];
+        uint64_t child = folderindex(desktop, i, name);
+        if (!child)
+            continue;
+
+        desktop_item* item = &Desktop[desktopItems];
+        item->x = 20 + 100 * (desktopItems / 10);
+        item->y = 20 + 100 * (desktopItems % 10);
+        fast_memset32(item->pixels, 0xFFFF0000, 32 * 32);
+        strcpy(item->path, "/bin/upt");
+
+        desktopItems++;
+    }
+}
+
+desktop_item* hit_desktop(int32_t x, int32_t y)
+{
+    const int32_t padX = (int32_t)desktop_item_padX;
+    const int32_t padY = (int32_t)desktop_item_padY;
+
+    for (int32_t i = (int32_t)desktopItems - 1; i >= 0; i--)
+    {
+        desktop_item* d = &Desktop[i];
+
+        if (x >= (int32_t)d->x - padX && x < (int32_t)d->x + ICON_SIZE + padX &&
+            y >= (int32_t)d->y - padY && y < (int32_t)d->y + ICON_SIZE + padY)
+            return d;
+    }
+
+    return NULL;
 }
 
 
@@ -231,9 +292,18 @@ void process_input(void)
     mx = m.x;
     my = m.y;
 
+    bool_t is_double_left = 0;
+
     if (m.left_pressed_edge)
     {
+        uint64_t time = getticks();
+        if (time - previousClickTicks <= doubleclickCutoff)
+            is_double_left = 1;
+        previousClickTicks = time;
+
         int64_t hit = hit_test(m.x, m.y);
+        desktop_item* hitD = hit_desktop(m.x, m.y);
+
         if (hit != -1)
         {
             window_private* w = &windowSlots[hit];
@@ -243,7 +313,6 @@ void process_input(void)
                 notice.request = GRPHXRQ_WINDOW_DESTROY;
                 notice.data.destroy_window.window_id = hit;
                 msend(w->owner, sizeof(notice), (uint8_t*)&notice);
-                destroy_window(hit);
                 return;
             }
 
@@ -254,6 +323,12 @@ void process_input(void)
                 drag_window = hit;
                 drag_offset_x = (int32_t)(m.x - w->winx);
                 drag_offset_y = (int32_t)(m.y - (w->winy - TITLEBAR_HEIGHT));
+            }
+        }
+        else if (hitD)
+        {
+            if (is_double_left) {
+                spawnA(hitD->path);
             }
         }
     }
@@ -316,6 +391,20 @@ void draw_windows(void)
 {
     flood_screen(0x1E, 0x1E, 0x28);   // desktop background
 
+    // Draw Desktop
+    for (uint64_t i = 0; i < desktopItems; i++)
+    {
+        for (uint64_t row = 0; row < 32; row++)
+        {
+            fast_memcpy32(
+                (uint32_t*)((uint64_t)framebuffer.buffer + (Desktop[i].y + row) * framebuffer.pitch + Desktop[i].x * 4),
+                Desktop[i].pixels + row * 32,
+                32
+            );
+        }
+    }
+
+    // Draw Windows
     for (uint64_t zi = 0; zi < num_windows; zi++)
     {
         window_private* win = &windowSlots[zorder[zi]];
@@ -323,10 +412,10 @@ void draw_windows(void)
         if (!win->assigned)
             continue;
 
-        //if (!((program_t_stripped*)win->owner)->alive) {
-        //    destroy_window(win->id);
-        //    continue;
-        //}
+        if (!checkalive(win->owner)) {
+            destroy_window(win->id);
+            continue;
+        }
 
         draw_titlebar(win, (int64_t)zorder[zi] == focused_window);
 
@@ -420,6 +509,8 @@ void _start(char* args)
 
     set_framebuffer(framebuffer.id);
     upt_framebuffer();
+
+    load_desktop_files();
 
     while (1) {
         handle_mail();

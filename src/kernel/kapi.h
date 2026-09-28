@@ -31,6 +31,20 @@
 #define SYS_FREAD       13      // read N bytes from inode_t* into a buffer
 #define SYS_GETMOUSE    14      // get current mouse data
 #define SYS_DEBUG_PUTC  15
+#define SYS_CHECKALIVE  16      // check if a process ID is stull running
+#define SYS_GETTICKS    17      // get system tick count (not exactly the mouse accurate)
+
+#define SYS_FILEINSPCT  18      // inspect inode details
+    #define SYS_FILEINSPCT_ISFOLDER 0
+    #define SYS_FILEINSPCT_CHILDREN 1
+    #define SYS_FILEINSPCT_CINDEX   2   // do not use (use syscall 19 instead)
+
+#define SYS_FOLDERINDEX 19
+
+#define SYS_SPAWN       20      // spawn a new program (needs cap)
+    #define SYS_SPAWN_ABSOLUTE  0   // spawn using an absolute path
+    #define SYS_SPAWN_RELATIVE  1   // spawn using a relative path
+    #define SYS_SPAWN_INODE     2   // spawn using an inode_t*
 
 
 // Structs

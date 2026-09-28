@@ -130,5 +130,8 @@ void mouse_irq_handler(byte data)
 
 mouse_state_t get_mouse_state(void)
 {
-    return state;
+    mouse_state_t ret = state;
+    state.left_pressed_edge = false;
+    state.left_edge = false;
+    return ret;
 }
