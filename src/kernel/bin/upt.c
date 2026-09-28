@@ -145,7 +145,7 @@ void _start(char* args)
 
         size = 0;
         while (!size) {
-            tdelay(10);
+            tdelay(100);
             size = mrecv(mailbuffer);
 
             if (size != sizeof(graphics_interaction)) {

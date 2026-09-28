@@ -1,5 +1,7 @@
 #include "../ulib.h"
 #include "stdio.h"
+#include "../glyphs.h"
+#include "../glyphs.c"
 
 #define TITLEBAR_HEIGHT 20
 #define TITLEBAR_COLOR_FOCUSED   0x3B6EA5
@@ -77,12 +79,47 @@ int32_t drag_offset_x = 0, drag_offset_y = 0;
 int32_t mx, my = 0;
 
 volatile uint64_t previousClickTicks = 0;
-const uint64_t doubleclickCutoff = 250;
+const uint64_t doubleclickCutoff = 250; // 500ms
+volatile uint64_t previousdoubleClick = 0;
+const uint64_t doubleclickDebounce = 500;     // 1s
 
 uint8_t mailbuffer[256] = {0};
 
 
 // MARK: Buffer Operations
+__attribute__((optimize("O3")))
+void put_pixel(uint32_t* buffer, uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (x >= framebuffer.width || y >= framebuffer.height)
+        return;
+
+    uint8_t* row = (uint8_t*)buffer + y * framebuffer.pitch;
+
+    switch (framebuffer.bpp) {
+        case 32: {
+            uint32_t* px = (uint32_t*)row;
+            px[x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+            break;
+        }
+        case 24: {
+            uint8_t* px = row + x * 3;
+            px[0] = b;
+            px[1] = g;
+            px[2] = r;
+            break;
+        }
+        case 16: {
+            uint16_t* px = (uint16_t*)row;
+            px[x] = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);   // RGB565
+            break;
+        }
+        default:
+            // unsupported depth
+            break;
+    }
+}
+
+
 __attribute__((optimize("O2")))
 void fill_rect(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint8_t r, uint8_t g, uint8_t b)
 {
@@ -103,6 +140,15 @@ __attribute__((optimize("O2")))
 void flood_screen(uint8_t r, uint8_t g, uint8_t b)
 {
     fill_rect(0, 0, framebuffer.width, framebuffer.height, r, g, b);
+}
+
+__attribute__((optimize("O2")))
+void draw_char(uint32_t x, uint32_t y, const uint8_t chardata[glyphHeight], uint8_t r, uint8_t g, uint8_t b)
+{
+    for (int row = 0; row < glyphHeight; row++)
+        for (int col = 0; col < glyphWidth; col++)
+            if (chardata[row] & (0x80 >> col))
+                put_pixel(framebuffer.buffer, x + col, y + row, r, g, b);
 }
 
 
@@ -297,8 +343,12 @@ void process_input(void)
     if (m.left_pressed_edge)
     {
         uint64_t time = getticks();
-        if (time - previousClickTicks <= doubleclickCutoff)
-            is_double_left = 1;
+        if (time - previousClickTicks <= doubleclickCutoff) {
+            if (time - previousdoubleClick > doubleclickDebounce) {
+                is_double_left = 1;
+                previousdoubleClick = time;
+            }
+        }
         previousClickTicks = time;
 
         int64_t hit = hit_test(m.x, m.y);
@@ -330,6 +380,13 @@ void process_input(void)
             if (is_double_left) {
                 spawnA(hitD->path);
             }
+        }
+
+        if (!hit) {
+            for (uint64_t i = 0; i < desktopItems; i++)
+                Desktop[i].selected = false;
+            if (hitD)
+                hitD->selected = true;
         }
     }
 
@@ -378,6 +435,15 @@ void draw_titlebar(window_private* w, bool_t focused)
     fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w->width, TITLEBAR_HEIGHT,
         (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
 
+    // text
+    char* title = w->name;
+    uint64_t tx = x + 5;
+    uint64_t ty = y + 3;
+    while (*title) {
+        draw_char(tx, ty, charmap[*title++].rows, 0, 0, 0);
+        tx += glyphWidth + 1;
+    }
+
     // Close button: small red square in the titlebar's top-right corner
     int64_t btn_x = x + (int64_t)w->width - CLOSE_BTN_SIZE;
     fill_rect((uint32_t)btn_x, (uint32_t)y, CLOSE_BTN_SIZE, TITLEBAR_HEIGHT, 0xC0, 0x30, 0x30);
@@ -394,6 +460,13 @@ void draw_windows(void)
     // Draw Desktop
     for (uint64_t i = 0; i < desktopItems; i++)
     {
+        if (Desktop[i].selected)
+        {
+            fill_rect(Desktop[i].x - desktop_item_padX, Desktop[i].y - desktop_item_padY,
+                        desktop_item_padX * 2 + ICON_SIZE, desktop_item_padY * 2 + ICON_SIZE,
+                        120, 120, 120);
+        }
+
         for (uint64_t row = 0; row < 32; row++)
         {
             fast_memcpy32(

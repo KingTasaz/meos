@@ -1,6 +1,9 @@
 #ifndef ULIB_H
 #define ULIB_H
 
+#define cli asm volatile ("cli")
+#define sti asm volatile ("sti")
+
 #include "kapi.h"
 #include "types.h"
 
