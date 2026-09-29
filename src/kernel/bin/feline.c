@@ -9,6 +9,8 @@
 #define BORDER_COLOR 0x202020
 #define CLOSE_BTN_SIZE 20
 
+typedef uint64_t inode_t;
+
 typedef struct framebuffer_t {
     uint64_t id;
     uint32_t* buffer;
@@ -85,6 +87,32 @@ const uint64_t doubleclickDebounce = 500;     // 1s
 
 uint8_t mailbuffer[256] = {0};
 
+typedef struct bmp_header {
+    uint16_t magic;
+    uint32_t size;
+    uint16_t reserved1;
+    uint16_t reserved2;
+    uint32_t offset;
+} __attribute__ ((packed)) bmp_header;
+
+typedef struct img_header {
+   unsigned int biSize;
+   int biWidth;
+   int biHeight;
+   unsigned short int biPlanes;
+   unsigned short int biBitCount;
+   unsigned int biCompression;
+   unsigned int biSizeImage;
+   int biXPelsPerMeter;
+   int biYPelPerMeter;
+   unsigned int biClrUsed;
+   unsigned int biClrImportant;  
+} __attribute__ ((packed)) img_header;
+
+
+uint32_t* desktopBackground = 0;
+uint64_t desktopWidth, desktopHeight;
+
 
 // MARK: Buffer Operations
 __attribute__((optimize("O3")))
@@ -151,6 +179,166 @@ void draw_char(uint32_t x, uint32_t y, const uint8_t chardata[glyphHeight], uint
                 put_pixel(framebuffer.buffer, x + col, y + row, r, g, b);
 }
 
+#define POS_CENTER 0xFFFFFFFF90000000ULL
+void draw_pixel_buffer(uint64_t x, uint64_t y, uint64_t w, uint64_t h, uint32_t* buffer, uint64_t buffwidth, uint64_t buffheight)
+{
+    if (!buffer || !buffwidth || !buffheight)
+        return;
+
+    if (!w)
+        w = buffwidth;
+    if (!h)
+        h = buffheight;
+
+    if (x == POS_CENTER)
+        x = framebuffer.width / 2 - w / 2;
+    if (y == POS_CENTER)
+        y = framebuffer.height / 2 - h / 2;
+
+    uint64_t x_ratio = ((uint64_t)buffwidth  << 16) / w;
+    uint64_t y_ratio = ((uint64_t)buffheight << 16) / h;
+    for (uint32_t y = 0; y < h; y++)
+    {
+        uint32_t src_y = (uint32_t)((y * y_ratio) >> 16);
+        if (src_y >= buffheight)
+            src_y = buffheight - 1;
+
+        uint32_t* row = (uint32_t*)buffer + (uint64_t)(buffheight - 1 - src_y) * (buffwidth);   // bottom-up
+        uint32_t* dst_row = (uint32_t*)((uint8_t*)framebuffer.buffer + y * framebuffer.pitch);
+
+        for (uint32_t x = 0; x < w; x++)
+        {
+            uint32_t src_x = (uint32_t)((x * x_ratio) >> 16);
+            if (src_x >= buffwidth)
+                src_x = buffwidth - 1;
+
+            dst_row[x] = row[src_x];
+        }
+    }
+}
+
+
+// MARK: File Operations
+inode_t getIconFromFile(char* file)
+{
+    // take in an aboslute or relative path
+    // searches for the file extension to determine desktop icon
+    // maybe one day ill allow inodes to have custom icons
+
+    char extension[16];
+    uint64_t extlen = 0;
+
+    char* start = file;
+    while (*file)
+        file++;
+
+    dputc(',');
+
+    file--;
+    while (file != start && *file != '.' && *file != '/')
+    {
+        dputc(',');
+        extension[extlen++] = *file;
+        file--;
+    }
+
+    if (!extlen)
+        return 0;
+
+    dputc('<');
+
+    dprintln(extension);
+
+    if (!strcmp(extension, "pmb"))
+        return fgetFile("/sys/icons/img.mico");
+
+    dputc('/');
+
+    return 0;
+} 
+
+bool_t loadBitmapToPixelBuffer(inode_t bitmap, uint32_t* buffer)
+{
+    if (!bitmap)
+        return 1;
+
+    uint64_t size = fileinfo(bitmap, SYS_FILEINSPCT_SIZE);
+    uint8_t* bitmapData = malloc(size);
+    if (!bitmapData)
+        return 1;
+
+    fread(bitmap, size, bitmapData);
+
+    bmp_header* bmp = (bmp_header*)bitmapData;
+    img_header* img = (img_header*)((uint64_t)bitmapData + sizeof(bmp_header));
+
+    uint8_t* pixels = (uint8_t*)bitmapData + bmp->offset;
+    uint32_t row_bytes = ((img->biWidth * 3 + 3) & ~3);
+
+    for (uint64_t y = 0; y < img->biHeight; y++)
+    {
+        uint64_t src_y = img->biHeight < 0 ? y : (img->biHeight - 1 - y);
+
+        for (uint64_t x = 0; x < img->biWidth; x++)
+        {
+            uint8_t R = pixels[src_y * row_bytes + x * 3 + 0] & 0xFF;
+            uint8_t G = pixels[src_y * row_bytes + x * 3 + 1] & 0xFF;
+            uint8_t B = pixels[src_y * row_bytes + x * 3 + 2] & 0xFF;
+
+            buffer[y * img->biWidth + x] = (0xFFu << 24) | (B << 16) | (G << 8) | R;
+        }
+    }
+
+    free(bitmapData);
+
+    return 0;
+}
+
+bool_t loadBitmapToDesktopPixelBuffer(inode_t bitmap)
+{
+    if (!bitmap)
+        return 1;
+
+    uint64_t size = fileinfo(bitmap, SYS_FILEINSPCT_SIZE);
+    uint8_t* bitmapData = malloc(size);
+    if (!bitmapData)
+        return 1;
+
+    fread(bitmap, size, bitmapData);
+
+    bmp_header* bmp = (bmp_header*)bitmapData;
+    img_header* img = (img_header*)((uint64_t)bitmapData + sizeof(bmp_header));
+
+    if (desktopBackground)
+        free(desktopBackground);
+
+    desktopBackground = malloc(img->biWidth * img->biHeight * 4);
+    desktopWidth = img->biWidth;
+    desktopHeight = img->biHeight;
+
+    uint8_t* pixels = (uint8_t*)bitmapData + bmp->offset;
+    uint32_t row_bytes = ((img->biWidth * 3 + 3) & ~3);
+
+    for (uint64_t y = 0; y < img->biHeight; y++)
+    {
+        uint64_t src_y = img->biHeight > 0 ? y : (img->biHeight - 1 - y);
+        // this detection is either broken or wrong cuz desktop image is upsidedown when icons arent
+
+        for (uint64_t x = 0; x < img->biWidth; x++)
+        {
+            uint8_t R = pixels[src_y * row_bytes + x * 3 + 0] & 0xFF;
+            uint8_t G = pixels[src_y * row_bytes + x * 3 + 1] & 0xFF;
+            uint8_t B = pixels[src_y * row_bytes + x * 3 + 2] & 0xFF;
+
+            desktopBackground[y * img->biWidth + x] = (0xFFu << 24) | (B << 16) | (G << 8) | R;
+        }
+    }
+
+    free(bitmapData);
+
+    return 0;
+}
+
 
 // MARK: Destkop
 void load_desktop_files(void)
@@ -169,12 +357,26 @@ void load_desktop_files(void)
 
         desktop_item* item = &Desktop[desktopItems];
         item->x = 20 + 100 * (desktopItems / 10);
-        item->y = 20 + 100 * (desktopItems % 10);
-        fast_memset32(item->pixels, 0xFFFF0000, 32 * 32);
+        item->y = 30 + 100 * (desktopItems % 10);
         strcpy(item->path, "/bin/upt");
+        strcpy(item->label, name);
+        
+        fast_memset32(item->pixels, 0xFFFF0000, 32 * 32);
+        inode_t extensionImage = getIconFromFile(name);
+        loadBitmapToPixelBuffer(extensionImage, item->pixels);
 
         desktopItems++;
     }
+}
+
+void load_desktop_image(void)
+{
+    inode_t image = fgetFile("/usr/config/home.bmp");
+
+    if (!image)
+        return;
+
+    loadBitmapToDesktopPixelBuffer(image);
 }
 
 desktop_item* hit_desktop(int32_t x, int32_t y)
@@ -377,16 +579,24 @@ void process_input(void)
         }
         else if (hitD)
         {
-            if (is_double_left) {
-                spawnA(hitD->path);
+            if (!is_double_left) {
+                for (uint64_t i = 0; i < desktopItems; i++)
+                    Desktop[i].selected = false;
+                hitD->selected = true;
             }
-        }
 
-        if (!hit) {
+            if (is_double_left && hitD->selected)
+                spawnA(hitD->path);
+            else {
+                for (uint64_t i = 0; i < desktopItems; i++)
+                    Desktop[i].selected = false;
+                hitD->selected = true;
+            }
+            focused_window = -1;
+        } else {
             for (uint64_t i = 0; i < desktopItems; i++)
                 Desktop[i].selected = false;
-            if (hitD)
-                hitD->selected = true;
+            focused_window = -1;
         }
     }
 
@@ -458,6 +668,8 @@ void draw_windows(void)
     flood_screen(0x1E, 0x1E, 0x28);   // desktop background
 
     // Draw Desktop
+    draw_pixel_buffer(0, 0, framebuffer.width, framebuffer.height, desktopBackground, desktopWidth, desktopHeight);
+
     for (uint64_t i = 0; i < desktopItems; i++)
     {
         if (Desktop[i].selected)
@@ -474,6 +686,14 @@ void draw_windows(void)
                 Desktop[i].pixels + row * 32,
                 32
             );
+        }
+
+        char* title = Desktop[i].label;
+        uint64_t tx = Desktop[i].x + 5 - desktop_item_padX;
+        uint64_t ty = Desktop[i].y + ICON_SIZE + 5;
+        while (*title) {
+            draw_char(tx, ty, charmap[*title++].rows, 255, 255, 255);
+            tx += glyphWidth + 1;
         }
     }
 
@@ -584,6 +804,7 @@ void _start(char* args)
     upt_framebuffer();
 
     load_desktop_files();
+    load_desktop_image();
 
     while (1) {
         handle_mail();

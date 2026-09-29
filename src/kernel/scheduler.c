@@ -589,6 +589,8 @@ uint64_t syscall_sub_fileinspect(uint64_t mode, inode_t* inode, uint64_t index, 
             return inode_getFlags(inode, INODE_FLAG_FOLDER) ? inode->modified : 0;
         case SYS_FILEINSPCT_CINDEX:
             return (uint64_t)get_file_from_index(inode, index, namebuffer);
+        case SYS_FILEINSPCT_SIZE:
+            return inode->size;
     }
 }
 

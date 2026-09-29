@@ -4,6 +4,7 @@
 #include "types.h"
 #include "memory.h"
 #include "embedded.h"
+#include "graphics.h"
 
 
 // Drive Communication
@@ -227,11 +228,18 @@ void create_root_directories(void)
     /*
     | - / (root)
     | - -> bin/             (system binaries/programs)
+    |
     | - -> usr/             (user data)
-    | - - | -> Desktop      (home page)
-    | - - | -> Documents    (user's files)
-    | - - | -> Downloads    (default path for downloaded files)
-    | - - | -> bin          (user binaries/programs)
+    | - - | -> Desktop/     (home page)
+    | - - | -> Documents/   (user's files)
+    | - - | -> Downloads/   (default path for downloaded files)
+    | - - | -> bin/         (user binaries/programs)
+    | - - | -> config/      (user configurations)
+    | - - | - - | home.bmp      (desktop wallpaper)
+    |
+    | - -> drv/             (user data)
+    |
+    | - -> sys/             (user data)
     
     */
 
@@ -251,6 +259,10 @@ void create_root_directories(void)
         create_new_file_with_flags("", "Documents", usr, INODE_FLAG_FOLDER);
         create_new_file_with_flags("", "Downloads", usr, INODE_FLAG_FOLDER);
         create_new_file_with_flags("", "bin", usr, INODE_FLAG_FOLDER);
+        create_new_file_with_flags("", "config", usr, INODE_FLAG_FOLDER);
+
+    inode_t* sys = create_new_file_with_flags("/", "sys", NULL, INODE_FLAG_FOLDER);
+        create_new_file_with_flags("", "icons", sys, INODE_FLAG_FOLDER);
 
     //inode_t* f1 = create_new_file("/", "f1", NULL);
 }
@@ -263,6 +275,7 @@ void create_embedded_files(void)
         uint64_t size = (f->end - f->start) * 8;
 
         printf("Creating %s/%s (%d bytes)... ", f->path, f->name, size);
+        draw_screen_framebuffer();
         inode_t* file = create_new_file_with_flags(f->path, f->name, NULL, f->flags);
 
         bool_t result = inode_write(file, 0, size, f->start);

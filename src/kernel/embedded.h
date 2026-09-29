@@ -19,6 +19,12 @@ extern uint64_t _binary_cat_bmp_start[];
 extern uint64_t _binary_cat_bmp_end[];
 extern uint64_t _binary_bunny_bmp_start[];
 extern uint64_t _binary_bunny_bmp_end[];
+extern uint64_t _binary_img_mico_bmp_start[];
+extern uint64_t _binary_img_mico_bmp_end[];
+extern uint64_t _binary_andrewguh_bmp_start[];
+extern uint64_t _binary_andrewguh_bmp_end[];
+extern uint64_t _binary_kittysmall_bmp_start[];
+extern uint64_t _binary_kittysmall_bmp_end[];
 
 typedef struct {
     const char* path;
@@ -34,6 +40,8 @@ static embedded_file_t embedded_files[] = {
     {"drv", "feline.msd", _binary_feline_bin_start, _binary_feline_bin_end, INODE_FLAG_EXECUTABLE | INODE_FLAG_RESTRICTED},
     { "usr/Desktop", "cat.bmp", _binary_cat_bmp_start, _binary_cat_bmp_end, 0 },
     { "usr/Desktop", "bunny.bmp", _binary_bunny_bmp_start, _binary_bunny_bmp_end, 0 },
+    {"/sys/icons", "img.mico", _binary_img_mico_bmp_start, _binary_img_mico_bmp_end, 0},
+    {"/usr/config", "home.bmp", _binary_kittysmall_bmp_start, _binary_kittysmall_bmp_end, 0}
 };
 
 

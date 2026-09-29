@@ -118,7 +118,7 @@ void _start(char* args)
         printf("Scaling %dx%d -> %dx%d\n", img->biWidth, img->biHeight, dst_w, dst_h);
 
         printf("Reading data...\n");
-        for (uint32_t y = 0; y < dst_w; y++)
+        for (uint32_t y = 0; y < dst_h; y++)
         {
             uint32_t src_y = (uint32_t)((y * y_ratio) >> 16);
             if (src_y >= (uint32_t)img->biHeight)
@@ -127,7 +127,7 @@ void _start(char* args)
             uint8_t* row = pixels + (uint64_t)(img->biHeight - 1 - src_y) * row_bytes;   // bottom-up
             uint32_t* dst_row = handle.vbuffer + y * handle.width;
 
-            for (uint32_t x = 0; x < dst_h; x++)
+            for (uint32_t x = 0; x < dst_w; x++)
             {
                 uint32_t src_x = (uint32_t)((x * x_ratio) >> 16);
                 if (src_x >= (uint32_t)img->biWidth)
@@ -145,7 +145,7 @@ void _start(char* args)
 
         size = 0;
         while (!size) {
-            tdelay(100);
+            tdelay(16);
             size = mrecv(mailbuffer);
 
             if (size != sizeof(graphics_interaction)) {

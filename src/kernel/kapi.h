@@ -38,6 +38,7 @@
     #define SYS_FILEINSPCT_ISFOLDER 0
     #define SYS_FILEINSPCT_CHILDREN 1
     #define SYS_FILEINSPCT_CINDEX   2   // do not use (use syscall 19 instead)
+    #define SYS_FILEINSPCT_SIZE     3
 
 #define SYS_FOLDERINDEX 19
 

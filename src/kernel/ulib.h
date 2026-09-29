@@ -310,6 +310,20 @@ static inline void strcpy(char* dst, char* src)
         *dst++ = *src++;
 }
 
+static inline bool_t strcmp(char* a, char* b)
+{
+    while (*a && *b)
+    {
+        if (*a != *b)
+            return true;
+
+        a++;
+        b++;
+    }
+
+    return false;
+}
+
 
 // MARK: Windows
 typedef struct window_t {

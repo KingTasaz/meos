@@ -100,7 +100,7 @@ typedef struct {
 extern uint64_t save_context(kernel_context_t* ctx);
 extern void restore_context(kernel_context_t* ctx, uint64_t retval);
 
-#define MAIL_SIZE 256
+#define MAIL_SIZE 4096
 
 typedef struct program_mailbox {
 	uint64_t mailStart;			// Mail protocol:
