@@ -112,6 +112,8 @@ typedef struct img_header {
 
 uint32_t* desktopBackground = 0;
 uint64_t desktopWidth, desktopHeight;
+uint32_t* taskbarSuper = 0;
+uint64_t superWidth = 32, superHeight = 32;
 
 
 // MARK: Buffer Operations
@@ -180,7 +182,7 @@ void draw_char(uint32_t x, uint32_t y, const uint8_t chardata[glyphHeight], uint
 }
 
 #define POS_CENTER 0xFFFFFFFF90000000ULL
-void draw_pixel_buffer(uint64_t x, uint64_t y, uint64_t w, uint64_t h, uint32_t* buffer, uint64_t buffwidth, uint64_t buffheight)
+void draw_pixel_buffer(uint64_t x0, uint64_t y0, uint64_t w, uint64_t h, uint32_t* buffer, uint64_t buffwidth, uint64_t buffheight)
 {
     if (!buffer || !buffwidth || !buffheight)
         return;
@@ -190,10 +192,10 @@ void draw_pixel_buffer(uint64_t x, uint64_t y, uint64_t w, uint64_t h, uint32_t*
     if (!h)
         h = buffheight;
 
-    if (x == POS_CENTER)
-        x = framebuffer.width / 2 - w / 2;
-    if (y == POS_CENTER)
-        y = framebuffer.height / 2 - h / 2;
+    if (x0 == POS_CENTER)
+        x0 = framebuffer.width / 2 - w / 2;
+    if (y0 == POS_CENTER)
+        y0 = framebuffer.height / 2 - h / 2;
 
     uint64_t x_ratio = ((uint64_t)buffwidth  << 16) / w;
     uint64_t y_ratio = ((uint64_t)buffheight << 16) / h;
@@ -203,8 +205,8 @@ void draw_pixel_buffer(uint64_t x, uint64_t y, uint64_t w, uint64_t h, uint32_t*
         if (src_y >= buffheight)
             src_y = buffheight - 1;
 
-        uint32_t* row = (uint32_t*)buffer + (uint64_t)(buffheight - 1 - src_y) * (buffwidth);   // bottom-up
-        uint32_t* dst_row = (uint32_t*)((uint8_t*)framebuffer.buffer + y * framebuffer.pitch);
+        uint32_t* row = (uint32_t*)buffer + (uint64_t)(src_y) * (buffwidth);
+        uint32_t* dst_row = (uint32_t*)((uint8_t*)framebuffer.buffer + (y + y0) * framebuffer.pitch);
 
         for (uint32_t x = 0; x < w; x++)
         {
@@ -212,7 +214,7 @@ void draw_pixel_buffer(uint64_t x, uint64_t y, uint64_t w, uint64_t h, uint32_t*
             if (src_x >= buffwidth)
                 src_x = buffwidth - 1;
 
-            dst_row[x] = row[src_x];
+            dst_row[x + x0] = row[src_x];
         }
     }
 }
@@ -321,7 +323,7 @@ bool_t loadBitmapToDesktopPixelBuffer(inode_t bitmap)
 
     for (uint64_t y = 0; y < img->biHeight; y++)
     {
-        uint64_t src_y = img->biHeight > 0 ? y : (img->biHeight - 1 - y);
+        uint64_t src_y = img->biHeight < 0 ? y : (img->biHeight - 1 - y);
         // this detection is either broken or wrong cuz desktop image is upsidedown when icons arent
 
         for (uint64_t x = 0; x < img->biWidth; x++)
@@ -367,6 +369,15 @@ void load_desktop_files(void)
 
         desktopItems++;
     }
+
+    if (taskbarSuper)
+        free(taskbarSuper);
+
+    taskbarSuper = malloc(superWidth * superHeight * 4);
+
+    inode_t superimage = fgetFile("/usr/config/super.bmp");
+    if (superimage)
+        loadBitmapToPixelBuffer(superimage, taskbarSuper);
 }
 
 void load_desktop_image(void)
@@ -662,6 +673,13 @@ void draw_titlebar(window_private* w, bool_t focused)
 }
 
 
+void draw_taskbar(void)
+{
+    fill_rect(0, framebuffer.height - 50, framebuffer.width, 50, 40, 40, 40);
+    draw_pixel_buffer(10, framebuffer.height - 50 + 10, superWidth, superHeight, taskbarSuper, superWidth, superHeight);
+}
+
+
 __attribute__((optimize("O2")))
 void draw_windows(void)
 {
@@ -736,6 +754,9 @@ void draw_windows(void)
             fast_memcpy32(dst, src, width);
         }
     }
+
+    // Draw taskbar
+    draw_taskbar();
 }
 
 
@@ -805,6 +826,8 @@ void _start(char* args)
 
     load_desktop_files();
     load_desktop_image();
+
+    dprintln("Window Manager Ready\n");
 
     while (1) {
         handle_mail();
