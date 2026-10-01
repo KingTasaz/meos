@@ -303,7 +303,7 @@ void prompt(void)
 
         // wait for character
         draw_screen_framebuffer();
-        char c = getchar();
+        char c = kgetchar();
 
         if (c == KEY_BACKSPACE && input_buffer_len) {
             input_buffer_len--;

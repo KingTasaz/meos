@@ -1,23 +1,41 @@
 #include "types.h"
-#include "kernel.h"     // IWYU pragma: keep
+#include "kernel.h"
 #include "keyboard.h"
 #include "graphics.h"
+#include "scheduler.h"
+
+
+typedef struct graphics_interaction {
+    uint64_t program;
+    uint64_t request;
+    union data {
+        struct keybind {
+            bool_t shl, shr, ctl, alt, sup;
+            char key;
+        } keybind;
+    } data;
+} graphics_interaction;
 
 
 #define KEYBOARD_BUFFER_SIZE 256
 
-char keyboard_buffer[KEYBOARD_BUFFER_SIZE];
-uint8_t keyboard_read = 0;
-uint8_t keyboard_write = 0;
+volatile char keyboard_buffer[KEYBOARD_BUFFER_SIZE];
+volatile uint8_t keyboard_read = 0;
+volatile uint8_t keyboard_write = 0;
+static bool_t extended = false; // some keys are more than one scancode apparently
 
-bool_t shift = false;
-bool_t shiftr = false;
-bool_t ctrl = false;
-bool_t super = false;
-bool_t alt = false;
+volatile bool_t shift = false;
+volatile bool_t shiftr = false;
+volatile bool_t ctrl = false;
+volatile bool_t super = false;
+volatile bool_t alt = false;
+
+static volatile bool_t super_alone = false;
+volatile bool_t command_registered = false;
+volatile graphics_interaction keybind = {0};
 
 
-char getchar(void)
+char kgetchar(void)
 {
     while (keyboard_read == keyboard_write)
         asm volatile ("hlt");   // be prepared if this ends up halting ALL processes and not just the caller
@@ -42,7 +60,7 @@ bool_t isalpha(char ascii) {
 }
 
 bool_t isalnum(char ascii) {
-    return isnum(ascii) || isalnum(ascii);
+    return isnum(ascii) || isalpha(ascii);
 }
 
 bool_t isprintable(char ascii) {
@@ -127,11 +145,20 @@ char scancode_to_ascii(byte scancode)
 
 void keyboard_IRQ_handler(byte scancode)
 {
+    if (scancode == 0xE0) {
+        extended = true;
+        return;
+    }
+    bool_t was_extended = extended;
+    extended = false;
+
+    //dprintf("sc=%x\n", scancode);
     char key = scancode_to_ascii(scancode);
 
     // Shift
     if (scancode == SCANCODE_SHIFT) {
         shift = true;
+        command_registered = false;
         return;
     } if ((scancode & ~0x80) == SCANCODE_SHIFT) {
         shift = false;
@@ -141,6 +168,7 @@ void keyboard_IRQ_handler(byte scancode)
     // ShiftR
     if (scancode == SCANCODE_SHIFTR) {
         shiftr = true;
+        command_registered = false;
         return;
     } if ((scancode & ~0x80) == SCANCODE_SHIFTR) {
         shiftr = false;
@@ -150,6 +178,7 @@ void keyboard_IRQ_handler(byte scancode)
     // CTRL
     if (scancode == SCANCODE_CTRL) {
         ctrl = true;
+        command_registered = false;
         return;
     } if ((scancode & ~0x80) == SCANCODE_CTRL) {
         ctrl = false;
@@ -159,29 +188,52 @@ void keyboard_IRQ_handler(byte scancode)
     // SUPER
     if (scancode == SCANCODE_SUPER) {
         super = true;
+        command_registered = false;
+
+        if (!(shift | shiftr | alt | ctrl)) {
+            super_alone = true;
+        }
+
         return;
-    } if ((scancode & ~0x80) == SCANCODE_SUPER) {
+    } else if ((scancode & ~0x80) == SCANCODE_SUPER) {
         super = false;
+
+        if (super_alone)
+        {
+            keybind.request = 6;
+            keybind.data.keybind.alt = false;
+            keybind.data.keybind.shl = false;
+            keybind.data.keybind.shr = false;
+            keybind.data.keybind.ctl = false;
+            keybind.data.keybind.sup = true;
+            keybind.data.keybind.key = 0;
+            syscall_sub_sendmail(get_driver("graphics"), sizeof(graphics_interaction), (uint8_t*)&keybind);
+        }
+
         return;
+    } else {
+        super_alone = false;
     }
 
     // ALT
     if (scancode == SCANCODE_ALT) {
         alt = true;
+        command_registered = false;
         return;
     } if ((scancode & ~0x80) == SCANCODE_ALT) {
         alt = false;
         return;
     }
 
-
     // Keybinds
     if (key == '1' && ctrl && super) {
         set_current_screen(0);
+        command_registered = true;
         return;
     }
     if (key == '2' && ctrl && super) {
         set_current_screen(1);
+        command_registered = true;
         return;
     }
 

@@ -34,7 +34,7 @@ void _start(char* args)
     while (*mystr)
         putc(*mystr++);
 
-    uint64_t graphics = get_driver("graphics");
+    uint64_t graphics = pget_driver("graphics");
     printf("graphics dirver: %x\n\n\n", graphics);
 
     uint64_t numPrograms = get_number_programs();

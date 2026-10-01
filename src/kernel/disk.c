@@ -5,6 +5,7 @@
 #include "memory.h"
 #include "embedded.h"
 #include "graphics.h"
+#include "keyboard.h"
 
 
 // Drive Communication
@@ -25,7 +26,7 @@
 
 
 // Filesystem
-#define KERNEL_RESERVED_SECTORS 512     // first X sectors will be reserved for the kernel (for what? idk)
+#define KERNEL_RESERVED_SECTORS 2048     // first X sectors will be reserved for the kernel (for what? idk)
 static const uint64_t magicNumbers = 0xFFFFDEADBEEFFDAF;
 
 bool_t filesystem_found_onBoot = false;
@@ -297,6 +298,16 @@ void disk_init(void)
     read_disk(KERNEL_RESERVED_SECTORS, 1, fileRootBuffer);
     printf("root magic: %x\n", fileRoot->magic);
     bool_t filesystem_detected = fileRoot->magic == magicNumbers;
+
+    if (!filesystem_detected && fileRoot->magic)
+    {
+        set_text_colour(col_red);
+        printf("WARNING!\n");
+        printf("Possible disk corruption (Unexpected Magic Value)\n");
+        printf("Press 'y' key to continue...");
+        while (kgetchar() != 'y') {};
+        set_text_colour(col_white);
+    }
 
     if (!filesystem_detected)
     {

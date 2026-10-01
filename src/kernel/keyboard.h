@@ -24,7 +24,7 @@ bool_t isprintable(char ascii);
 
 // Gets the next pressed keyboard character.
 // Halts until one is pressed.
-char getchar(void);
+char kgetchar(void);
 
 // Clear character buffer
 void clearchar(void);

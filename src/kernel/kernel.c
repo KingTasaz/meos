@@ -718,7 +718,7 @@ void kernel_main(MemoryMapEntry* memory_map, uint64_t memory_map_count, uint64_t
     draw_screen_framebuffer();
 
     //printf("Press any key to continue...\n");
-    //getchar();
+    //kgetchar();
 
     // Get GDT and TSS
     printf("a: %d, GDT: %x, TSS: +%x\n", gdt_info.a, gdt_info.GDTaddr, gdt_info.TSSoffset);

@@ -151,6 +151,7 @@ extern void jump_usermode(void (*entry)(char* args), void* stack, uint64_t args)
 extern void switch_to_task(uint64_t rsp);
 extern void finish_exit_switcher(uint64_t kstack, uint64_t ustack, uint64_t pcount, uint64_t apage, uint64_t temp_stack);
 
+void syscall_sub_sendmail(program_t* target, uint64_t size, uint8_t* data);
 
 
 #endif

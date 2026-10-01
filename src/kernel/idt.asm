@@ -564,7 +564,7 @@ isr_syscall:
     mov es, ax
     pop ax
 
-    sti ; re-enable interrupts (so getchar and other things work)
+    sti ; re-enable interrupts (so kgetchar and other things work)
 
     call syscall_dispatch
     mov [rsp + 8*8], rax

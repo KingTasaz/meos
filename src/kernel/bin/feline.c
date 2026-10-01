@@ -73,6 +73,8 @@ uint64_t num_windows = 0;
 
 int64_t focused_window = -1;   // slot index, or -1
 
+bool_t super_menu_open = false;
+
 // drag state
 bool_t dragging = false;
 int64_t drag_window = -1;
@@ -757,6 +759,11 @@ void draw_windows(void)
 
     // Draw taskbar
     draw_taskbar();
+
+    if (super_menu_open)
+    {
+        fill_rect(0, framebuffer.height - 50 - 350, 400, 350, 100, 100, 100);
+    }
 }
 
 
@@ -768,6 +775,15 @@ void draw_mouse(void)
 
 
 // MARK: Mail
+void handle_keybind(graphics_interaction* keybind)
+{
+    if (!(keybind->data.keybind.alt || keybind->data.keybind.ctl || keybind->data.keybind.key ||
+    keybind->data.keybind.shl || keybind->data.keybind.shr) && keybind->data.keybind.sup) {
+        super_menu_open = !super_menu_open;
+    }
+}
+
+
 __attribute__((optimize("O2")))
 void handle_mail(void)
 {
@@ -797,6 +813,10 @@ void handle_mail(void)
 
         case GRPHXRQ_WINDOW_DESTROY:
             destroy_window(rq->data.destroy_window.window_id);
+            return;
+
+        case GRPHXEV_KEYBIND:
+            handle_keybind(rq);
             return;
     }
 }

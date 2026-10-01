@@ -609,7 +609,7 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3)
             debug_putc((char)a1);
             return 0;
         case SYS_GETCHAR:
-            return (uint64_t)getchar();
+            return (uint64_t)kgetchar();
         case SYS_EXIT:
             do_process_exit((int)a1);   // see below — this one doesn't return normally
             return 0;                   // unreachable

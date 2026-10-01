@@ -110,7 +110,7 @@ static inline void upt_framebuffer(void)
 }
 
 
-static inline uint64_t get_driver(char* name)
+static inline uint64_t pget_driver(char* name)
 {
     uint64_t r;
     asm volatile ("int $0x80" : "=a"(r) : "a"(SYS_GETDRIVER), "D"(name));
@@ -339,6 +339,7 @@ typedef struct window_t {
 #define GRPHXRQ_WINDOW_DESTROY      3       // destroy my window
 #define GRPHXRS_INPUT_EVENT         4       // window event (from driver)
 #define GRPHXRQ_WINDOW_RESIZE       5       // ask to resize window (unhandled)
+#define GRPHXEV_KEYBIND             6       // keybind sent from kernel
 
 typedef struct graphics_interaction {
     uint64_t program;
@@ -365,6 +366,11 @@ typedef struct graphics_interaction {
             bool_t left_edge, left_pressed_edge;
             char key;
         } window_event;
+
+        struct keybind {
+            bool_t shl, shr, ctl, alt, sup;
+            char key;
+        } keybind;
     } data;
 } graphics_interaction;
 

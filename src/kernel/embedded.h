@@ -21,8 +21,8 @@ extern uint64_t _binary_bunny_bmp_start[];
 extern uint64_t _binary_bunny_bmp_end[];
 extern uint64_t _binary_img_mico_bmp_start[];
 extern uint64_t _binary_img_mico_bmp_end[];
-extern uint64_t _binary_andrewguh_bmp_start[];
-extern uint64_t _binary_andrewguh_bmp_end[];
+extern uint64_t _binary_andrewguh_bmp_start[];  // i think i moved this out of embed_staging so check
+extern uint64_t _binary_andrewguh_bmp_end[];    // before attempting to use it again
 extern uint64_t _binary_kittysmall_bmp_start[];
 extern uint64_t _binary_kittysmall_bmp_end[];
 extern uint64_t _binary_super_bmp_start[];
