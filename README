@@ -7,3 +7,5 @@ Requirements:
 - x86_64-elf-objcopy*
 
 * = has been included in /portable in an attempt to remove the need to download/compile from source
+
+I did not write this with the intention of running on other devices. It works fine on my laptop but even on my PC (my main device) the mouse doesnt even work.
